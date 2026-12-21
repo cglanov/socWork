@@ -588,119 +588,174 @@ textarea:focus {
 }
 
 /* ==================== STUDENT TRACKING VIEW ==================== */
+.student-view-compact {
+  padding-top: 10px;
+  padding-bottom: 14px;
+}
+
 .unsaved-pill {
   display: inline-block;
   margin-top: 4px;
   background: var(--warning-bg);
   color: #92400e;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 600;
   padding: 2px 9px;
   border-radius: 999px;
   border: 1px solid #fcd34d;
 }
 
-.date-bar {
+/* Narrow Date Bar at the Top */
+.date-bar-top {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 14px;
-  padding: 14px 20px;
-  margin-bottom: 14px;
+  gap: 10px;
+  padding: 6px 14px;
+  margin-bottom: 10px;
+}
+
+.date-bar-left {
+  display: flex;
+  align-items: center;
 }
 
 .date-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
 }
 
 .date-display-group {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .formatted-date {
-  font-size: 1.08rem;
+  font-size: 0.94rem;
   font-weight: 600;
-  min-width: 210px;
+  min-width: 185px;
   text-align: center;
 }
 
-.date-input {
-  padding: 7px 10px;
+.btn.icon-btn-sm {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-size: 0.8rem;
+}
+
+.date-input-sm {
+  padding: 4px 8px;
+  font-size: 0.84rem;
+  height: 28px;
 }
 
 .day-summary {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 0.95rem;
+  gap: 6px;
+  font-size: 0.88rem;
 }
 
 .total-badge {
   background: var(--primary-soft);
   color: var(--primary);
-  padding: 4px 12px;
+  padding: 2px 10px;
   border-radius: 999px;
-  font-size: 1.05rem;
+  font-size: 0.94rem;
 }
 
-/* Target behaviors strip with toggleable definitions */
-.target-behaviors-strip {
-  padding: 14px 20px;
-  margin-bottom: 14px;
+/* Two-Column Tracking Workspace */
+.student-workspace {
+  display: grid;
+  grid-template-columns: 270px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
 }
 
-.strip-header {
+/* Left Sidebar: Name, Actions & Target Behaviors */
+.student-sidebar {
+  padding: 14px;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
-  margin-bottom: 10px;
+  flex-direction: column;
+  gap: 12px;
+  max-height: calc(100vh - 124px);
+  overflow-y: auto;
 }
 
-.behaviors-bar {
+.student-sidebar-header h2 {
+  font-size: 1.25rem;
+  line-height: 1.25;
+}
+
+.student-sidebar-actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.student-sidebar-actions .btn {
+  padding: 7px 12px;
+  font-size: 0.88rem;
+}
+
+.sidebar-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 2px 0;
+}
+
+.sidebar-behaviors-section .strip-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+
+.sidebar-behaviors-section h3 {
+  font-size: 0.95rem;
+}
+
+.behaviors-sidebar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
 }
 
 .behavior-chip-card {
   background: var(--surface-alt);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 9px 12px;
-  min-width: 200px;
-  max-width: 340px;
-  flex: 0 1 auto;
+  border-radius: 7px;
+  padding: 7px 10px;
+  width: 100%;
 }
 
 .behavior-chip-top {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .behavior-chip-name {
   font-weight: 600;
-  font-size: 0.93rem;
+  font-size: 0.86rem;
 }
 
 .def-toggle-btn {
-  padding: 3px 9px;
-  font-size: 0.78rem;
+  padding: 2px 7px;
+  font-size: 0.74rem;
   border-radius: 5px;
   border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--primary);
   cursor: pointer;
   font-weight: 600;
+  flex-shrink: 0;
 }
 
 .def-toggle-btn:hover {
@@ -708,15 +763,15 @@ textarea:focus {
 }
 
 .behavior-def-box {
-  margin-top: 8px;
-  padding-top: 8px;
+  margin-top: 6px;
+  padding-top: 6px;
   border-top: 1px dashed var(--border-strong);
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   color: var(--text-muted);
-  line-height: 1.4;
+  line-height: 1.35;
 }
 
-/* 15-Minute School Day Grid */
+/* Compact 15-Minute School Day Grid */
 .grid-panel {
   padding: 0;
   position: relative;
@@ -738,14 +793,14 @@ textarea:focus {
 .grid-scroll-container {
   overflow-x: auto;
   overflow-y: auto;
-  max-height: 68vh;
+  max-height: calc(100vh - 124px);
 }
 
 .interval-table {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  min-width: 560px;
+  min-width: 480px;
 }
 
 .interval-table thead th {
@@ -753,35 +808,35 @@ textarea:focus {
   top: 0;
   background: #1e293b;
   color: #fff;
-  padding: 12px 10px;
+  padding: 6px 8px;
   text-align: center;
-  font-size: 0.9rem;
+  font-size: 0.82rem;
   z-index: 10;
   border-right: 1px solid #334155;
 }
 
 .interval-table thead th.time-col-header {
   text-align: left;
-  padding-left: 16px;
-  width: 130px;
-  min-width: 125px;
+  padding-left: 10px;
+  width: 105px;
+  min-width: 100px;
   left: 0;
   z-index: 15;
 }
 
 .col-total-pill {
   display: inline-block;
-  margin-left: 6px;
+  margin-left: 5px;
   background: rgba(255, 255, 255, 0.2);
-  padding: 1px 7px;
+  padding: 0px 6px;
   border-radius: 999px;
-  font-size: 0.78rem;
+  font-size: 0.74rem;
 }
 
 .interval-table tbody td {
   border-bottom: 1px solid var(--border);
   border-right: 1px solid var(--border);
-  padding: 4px;
+  padding: 2px;
 }
 
 .interval-table tbody tr:nth-child(even) td.time-cell {
@@ -794,22 +849,24 @@ textarea:focus {
   background: var(--surface);
   z-index: 5;
   font-weight: 600;
-  font-size: 0.88rem;
+  font-size: 0.78rem;
+  line-height: 1.1;
   color: var(--text);
-  padding: 10px 14px !important;
+  padding: 2px 10px !important;
   white-space: nowrap;
   border-right: 2px solid var(--border-strong) !important;
 }
 
 .counter-cell-wrap {
-  padding: 4px !important;
+  padding: 2px !important;
 }
 
 .counter-area {
   position: relative;
-  min-height: 48px;
-  min-width: 96px;
-  border-radius: 7px;
+  min-height: 24px;
+  height: 24px;
+  min-width: 82px;
+  border-radius: 5px;
   background: var(--surface-alt);
   border: 1px solid var(--border);
   display: flex;
@@ -835,8 +892,9 @@ textarea:focus {
 }
 
 .counter-value {
-  font-size: 1.2rem;
+  font-size: 0.92rem;
   font-weight: 700;
+  line-height: 1;
   color: var(--text-muted);
 }
 
@@ -847,16 +905,16 @@ textarea:focus {
 /* Small red minus button in lower-right corner */
 .decrement-btn {
   position: absolute;
-  right: 4px;
-  bottom: 4px;
-  width: 20px;
-  height: 20px;
-  border-radius: 4px;
+  right: 2px;
+  bottom: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
   border: none;
   background: var(--danger);
   color: #fff;
   font-weight: 700;
-  font-size: 0.9rem;
+  font-size: 0.76rem;
   line-height: 1;
   display: flex;
   align-items: center;
@@ -878,8 +936,9 @@ textarea:focus {
   bottom: 0;
   background: #f8fafc;
   font-weight: 700;
+  font-size: 0.82rem;
   text-align: center;
-  padding: 11px 10px;
+  padding: 5px 8px;
   border-top: 2px solid var(--border-strong);
   border-right: 1px solid var(--border);
   z-index: 8;
@@ -887,7 +946,7 @@ textarea:focus {
 
 .interval-table tfoot td:first-child {
   text-align: left;
-  padding-left: 14px;
+  padding-left: 10px;
   left: 0;
   z-index: 12;
 }
@@ -1198,6 +1257,13 @@ textarea:focus {
 
 /* ==================== RESPONSIVE ==================== */
 @media (max-width: 1024px) {
+  .student-workspace {
+    grid-template-columns: 1fr;
+  }
+  .student-sidebar,
+  .grid-scroll-container {
+    max-height: none;
+  }
   .review-split {
     grid-template-columns: 1fr;
   }
