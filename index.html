@@ -4,231 +4,390 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Behavior Tracker</title>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <style>
-    :root {
-      --bg: #f4f7f6; --surface: #ffffff; --primary: #2563eb;
-      --text: #1e293b; --border: #e2e8f0;
-    }
-    body {
-      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-      margin: 0; padding: 20px; background: var(--bg); color: var(--text);
-    }
-    .container { display: flex; gap: 20px; height: 90vh; }
-    .panel {
-      background: var(--surface); padding: 20px; border-radius: 8px;
-      box-shadow: 0 2px 4px rgba(0,0,0,0.05); flex: 1; overflow-y: auto;
-    }
-    .hidden { display: none !important; }
-    .list { list-style: none; padding: 0; margin-bottom: 20px; }
-    .list li {
-      padding: 12px; border-bottom: 1px solid var(--border);
-      display: flex; justify-content: space-between; align-items: center;
-    }
-    .badge { background: var(--border); padding: 4px 10px; border-radius: 12px; font-size: 0.9em; }
-    .button-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
-    .btn {
-      padding: 10px 15px; border: none; border-radius: 6px; cursor: pointer;
-      background: var(--border); font-size: 1em; transition: 0.2s;
-    }
-    .btn:hover { background: #cbd5e1; }
-    .btn.primary { background: var(--primary); color: white; }
-    .btn.primary:hover { background: #1d4ed8; }
-    .btn.add-btn { background: #22c55e; color: white; font-weight: bold; border-radius: 50%; width: 32px; height: 32px; padding: 0;}
-    
-    .modal {
-      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-      background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center;
-    }
-    .modal-content { background: var(--surface); padding: 25px; border-radius: 8px; width: 300px; }
-    .modal-content input { width: 90%; padding: 10px; margin: 10px 0; border: 1px solid var(--border); border-radius: 4px;}
-    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 15px; }
-
-    .charts-panel { display: flex; flex-direction: column; gap: 20px; }
-    .chart-container { height: 250px; width: 100%; position: relative; }
-  </style>
+  <link rel="stylesheet" href="styles.css">
+  <!-- Chart.js for infographics -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- jsPDF + AutoTable for PDF export of raw data -->
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
 </head>
 <body>
 
-  <!-- Main Dashboard -->
-  <div id="main-view" class="container">
-    <div class="panel left-panel">
-      <h2>Target Behaviors</h2>
-      <ul id="behavior-list" class="list"></ul>
-      <button class="btn primary" onclick="openModal()">Add Target Behavior</button>
+  <!-- Global Top Bar (visible after sign-in) -->
+  <header id="app-header" class="app-header hidden">
+    <div class="header-left">
+      <button id="header-home-btn" class="brand-btn" title="Return to Start Screen">
+        <span class="brand-dot"></span>
+        <span>Behavior Tracker</span>
+      </button>
+      <span id="connection-badge" class="status-pill status-live" title="Data storage mode">Google Sheets</span>
     </div>
-    <div class="panel right-panel">
-      <h2>Students</h2>
-      <div id="student-list" class="button-grid"></div>
+    <div class="header-right">
+      <span id="current-user-label" class="user-pill"></span>
+      <button id="sign-out-btn" class="btn btn-sm">Sign Out</button>
+    </div>
+  </header>
+
+  <!-- Toast Notification Banner -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- Connection Fallback Banner (shown only if Apps Script fetch fails) -->
+  <div id="offline-banner" class="offline-banner hidden">
+    <span id="offline-banner-msg">Could not connect to the Google Apps Script backend. Make sure the updated <code>Code.gs</code> is deployed.</span>
+    <div class="offline-banner-actions">
+      <button id="retry-connect-btn" class="btn btn-sm primary">Retry Connection</button>
+      <button id="enable-local-btn" class="btn btn-sm">Use Local Browser Storage (Demo)</button>
     </div>
   </div>
 
-  <!-- Student Detail View -->
-  <div id="student-view" class="container hidden">
-    <div class="panel left-panel">
-      <button class="btn" onclick="goBack()">← Back</button>
-      <h2 id="student-title">Student Behaviors</h2>
-      <ul id="student-behavior-list" class="list"></ul>
-    </div>
-    <div class="panel right-panel charts-panel">
-      <div class="chart-container"><canvas id="pieChart"></canvas></div>
-      <div class="chart-container"><canvas id="timeChart"></canvas></div>
-      <div class="chart-container"><canvas id="dayChart"></canvas></div>
-    </div>
-  </div>
+  <!-- ==================== 1. START / LOGIN SCREEN ==================== -->
+  <main id="start-view" class="view">
+    <!-- Login Card -->
+    <section id="login-card" class="login-wrapper">
+      <div class="card login-card">
+        <div class="login-header">
+          <div class="logo-badge">BT</div>
+          <h1>Behavior Tracker</h1>
+          <p class="subtitle">Enter your authorized username to begin.</p>
+        </div>
+        <form id="login-form" class="login-form" novalidate>
+          <label for="username-input">Username</label>
+          <input
+            type="text"
+            id="username-input"
+            placeholder="e.g. towens@crec.org, towens, or cglanovsky"
+            autocomplete="username"
+            required
+          >
+          <p id="login-error" class="error-text hidden">Invalid username. Please enter an authorized account.</p>
+          <button type="submit" class="btn primary btn-lg full-width">Sign In</button>
+        </form>
+      </div>
+    </section>
 
-  <!-- Add Behavior Modal -->
-  <div id="modal" class="modal hidden">
+    <!-- Start Hub (Menu Buttons) -->
+    <section id="start-menu" class="hub-wrapper hidden">
+      <div class="hub-intro">
+        <h1>Welcome, <span id="welcome-username"></span></h1>
+        <p class="subtitle">Choose an area to manage behaviors, log daily student data, or review analytics.</p>
+      </div>
+
+      <div class="hub-grid">
+        <button id="nav-behavior-library" class="hub-card" type="button">
+          <div class="hub-icon hub-icon-blue">📚</div>
+          <div class="hub-card-body">
+            <h2>Behavior Library</h2>
+            <p>add or edit common target behaviors and their definitions</p>
+          </div>
+          <span class="hub-arrow">→</span>
+        </button>
+
+        <button id="nav-student-roster" class="hub-card" type="button">
+          <div class="hub-icon hub-icon-green">👥</div>
+          <div class="hub-card-body">
+            <h2>Student Roster</h2>
+            <p>Review or edit student data</p>
+          </div>
+          <span class="hub-arrow">→</span>
+        </button>
+
+        <button id="nav-review-data" class="hub-card" type="button">
+          <div class="hub-icon hub-icon-purple">📊</div>
+          <div class="hub-card-body">
+            <h2>Review Data</h2>
+            <p>Inspect sortable raw data, interactive charts, and print PDF reports</p>
+          </div>
+          <span class="hub-arrow">→</span>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== 2. BEHAVIOR LIBRARY VIEW ==================== -->
+  <section id="behavior-library-view" class="view hidden">
+    <div class="view-toolbar">
+      <div class="toolbar-left">
+        <button class="btn" id="library-back-btn">← Start Screen</button>
+        <div>
+          <h2>Behavior Library</h2>
+          <p class="muted-text">Add common target behaviors and modify their operational definitions.</p>
+        </div>
+      </div>
+      <div class="toolbar-right">
+        <button class="btn primary" id="open-add-behavior-btn">+ Add Target Behavior</button>
+      </div>
+    </div>
+
+    <div class="panel library-panel">
+      <div class="library-search-row">
+        <input type="text" id="library-search-input" class="input-field" placeholder="Filter behaviors...">
+        <span id="library-count-badge" class="badge">0 behaviors</span>
+      </div>
+      <ul id="behavior-library-list" class="library-list"></ul>
+    </div>
+  </section>
+
+  <!-- ==================== 3. STUDENT ROSTER VIEW ==================== -->
+  <section id="roster-view" class="view hidden">
+    <div class="view-toolbar">
+      <div class="toolbar-left">
+        <button class="btn" id="roster-back-btn">← Start Screen</button>
+        <div>
+          <h2>Student Roster</h2>
+          <p class="muted-text">Select a student to track daily behavior intervals, or manage student profiles.</p>
+        </div>
+      </div>
+      <div class="toolbar-right">
+        <button class="btn primary" id="open-add-student-btn">+ Add New Student</button>
+      </div>
+    </div>
+
+    <div class="panel roster-panel">
+      <div id="student-roster-grid" class="student-grid"></div>
+      <div id="roster-empty-state" class="empty-state hidden">
+        <p>No students have been added yet.</p>
+        <button class="btn primary" id="empty-add-student-btn">+ Add New Student</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 4. STUDENT TRACKING VIEW ==================== -->
+  <section id="student-view" class="view hidden">
+    <div class="view-toolbar student-toolbar">
+      <div class="toolbar-left">
+        <button class="btn" id="student-back-btn">← Student Roster</button>
+        <div>
+          <h2 id="student-tracking-title">Student Name</h2>
+          <span id="unsaved-indicator" class="unsaved-pill hidden">Unsaved Changes</span>
+        </div>
+      </div>
+      <div class="toolbar-right">
+        <button class="btn" id="edit-current-student-btn">Edit Target Behaviors</button>
+        <button class="btn accent" id="student-review-data-btn">Review Data</button>
+        <button class="btn success" id="submit-day-data-btn">Submit</button>
+      </div>
+    </div>
+
+    <!-- Date Controls Bar -->
+    <div class="panel date-bar">
+      <div class="date-controls">
+        <button id="prev-day-btn" class="btn icon-btn" title="Previous Day">◀</button>
+        <div class="date-display-group">
+          <span id="formatted-date-label" class="formatted-date"></span>
+          <input type="date" id="tracking-date-input" class="date-input" aria-label="Select date">
+        </div>
+        <button id="next-day-btn" class="btn icon-btn" title="Next Day">▶</button>
+        <button id="today-btn" class="btn btn-sm">Today</button>
+      </div>
+      <div class="day-summary">
+        <span>Day Total:</span>
+        <strong id="day-grand-total" class="total-badge">0</strong>
+      </div>
+    </div>
+
+    <!-- Target Behaviors & Toggleable Definitions Strip -->
+    <div class="panel target-behaviors-strip">
+      <div class="strip-header">
+        <h3>Target Behaviors</h3>
+        <span class="muted-text small">Press "Definition" on any behavior to view or hide its definition.</span>
+      </div>
+      <div id="student-behaviors-bar" class="behaviors-bar"></div>
+    </div>
+
+    <!-- 15-Minute School Day Grid (8:40-8:55 through 3:25-3:40) -->
+    <div class="panel grid-panel">
+      <div id="tracking-loading" class="loading-overlay hidden">Loading day data...</div>
+      <div class="grid-scroll-container">
+        <table id="interval-table" class="interval-table">
+          <thead id="interval-thead"></thead>
+          <tbody id="interval-tbody"></tbody>
+          <tfoot id="interval-tfoot"></tfoot>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 5. REVIEW DATA VIEW ==================== -->
+  <section id="review-view" class="view hidden">
+    <div class="view-toolbar review-toolbar">
+      <div class="toolbar-left">
+        <button class="btn" id="review-back-btn">← Back</button>
+        <div>
+          <h2>Review Data</h2>
+          <p class="muted-text" id="review-subtitle">Raw spreadsheet logs and behavior analytics</p>
+        </div>
+      </div>
+      <div class="toolbar-right review-controls">
+        <div class="control-group">
+          <label for="review-student-select">Student</label>
+          <select id="review-student-select" class="input-field"></select>
+        </div>
+        <div class="control-group">
+          <label for="review-start-date">From</label>
+          <input type="date" id="review-start-date" class="input-field">
+        </div>
+        <div class="control-group">
+          <label for="review-end-date">To</label>
+          <input type="date" id="review-end-date" class="input-field">
+        </div>
+        <div class="quick-range-group">
+          <button class="btn btn-sm" data-range="7">7d</button>
+          <button class="btn btn-sm" data-range="30">30d</button>
+          <button class="btn btn-sm" data-range="all">All</button>
+        </div>
+        <button id="print-pdf-btn" class="btn primary">Print Raw Data as PDF</button>
+      </div>
+    </div>
+
+    <div class="review-split">
+      <!-- Left Panel: Raw Data Spreadsheet -->
+      <div class="panel review-left-panel">
+        <div class="panel-header-row">
+          <div>
+            <h3>Raw Data</h3>
+            <span id="raw-data-summary" class="muted-text small">0 rows · 0 total incidents</span>
+          </div>
+          <input type="text" id="raw-search-input" class="input-field search-sm" placeholder="Filter table...">
+        </div>
+        <div class="spreadsheet-wrapper">
+          <table id="raw-data-table" class="spreadsheet-table">
+            <thead>
+              <tr>
+                <th data-sort="date" class="sortable">Date <span class="sort-icon"></span></th>
+                <th data-sort="day" class="sortable">Day <span class="sort-icon"></span></th>
+                <th data-sort="timeSlot" class="sortable">Time Slot <span class="sort-icon"></span></th>
+                <th data-sort="studentName" class="sortable">Student <span class="sort-icon"></span></th>
+                <th data-sort="behavior" class="sortable">Behavior <span class="sort-icon"></span></th>
+                <th data-sort="count" class="sortable num-col">Count <span class="sort-icon"></span></th>
+                <th data-sort="updatedBy" class="sortable">Logged By <span class="sort-icon"></span></th>
+              </tr>
+            </thead>
+            <tbody id="raw-data-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Right Panel: Infographics -->
+      <div class="panel review-right-panel">
+        <div class="chart-card">
+          <div class="chart-card-header">
+            <h3>Behavior Trends Over Time</h3>
+            <span class="muted-text small">Toggle target behaviors on or off</span>
+          </div>
+          <div id="line-behavior-toggles" class="toggle-chips"></div>
+          <div class="chart-box chart-box-tall">
+            <canvas id="trendLineChart"></canvas>
+          </div>
+        </div>
+
+        <div class="chart-card">
+          <h3>Behavior Breakdown</h3>
+          <div class="chart-box">
+            <canvas id="pieChart"></canvas>
+          </div>
+        </div>
+
+        <div class="chart-card">
+          <h3>Incidents by Time of Day (8:40 - 3:40)</h3>
+          <div class="chart-box">
+            <canvas id="timeChart"></canvas>
+          </div>
+        </div>
+
+        <div class="chart-card">
+          <h3>Incidents by Day of Week</h3>
+          <div class="chart-box">
+            <canvas id="dayChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== MODALS ==================== -->
+
+  <!-- Add New Target Behavior Modal -->
+  <div id="add-behavior-modal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-content">
-      <h3>New Target Behavior</h3>
-      <input type="text" id="new-behavior-input" placeholder="Enter behavior name...">
-      <div class="modal-actions">
-        <button class="btn" onclick="closeModal()">Cancel</button>
-        <button class="btn primary" onclick="submitBehavior()">Submit</button>
+      <div class="modal-header">
+        <h3>Add Target Behavior</h3>
+        <button class="modal-close" data-close-modal="add-behavior-modal" aria-label="Close">×</button>
+      </div>
+      <form id="add-behavior-form">
+        <div class="form-group">
+          <label for="new-behavior-name">Behavior Name *</label>
+          <input type="text" id="new-behavior-name" class="input-field" placeholder="e.g. Verbal Outburst" required>
+        </div>
+        <div class="form-group">
+          <label for="new-behavior-definition">Definition</label>
+          <textarea id="new-behavior-definition" class="input-field" rows="4" placeholder="Enter a clear, observable definition..."></textarea>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn" data-close-modal="add-behavior-modal">Cancel</button>
+          <button type="submit" class="btn primary">Add Behavior</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add / Edit Student Modal -->
+  <div id="student-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content modal-lg">
+      <div class="modal-header">
+        <h3 id="student-modal-title">Add New Student</h3>
+        <button class="modal-close" data-close-modal="student-modal" aria-label="Close">×</button>
+      </div>
+      <form id="student-form">
+        <input type="hidden" id="student-edit-id">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="student-first-name">First Name *</label>
+            <input type="text" id="student-first-name" class="input-field" placeholder="First name" required>
+          </div>
+          <div class="form-group">
+            <label for="student-last-name">Last Name *</label>
+            <input type="text" id="student-last-name" class="input-field" placeholder="Last name" required>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Select Target Behaviors</label>
+          <div id="student-behavior-checklist" class="behavior-checklist"></div>
+        </div>
+
+        <!-- Inline Custom Behavior Creator -->
+        <div class="custom-behavior-box">
+          <h4>Create New Custom Behavior (Adds to Behavior Library)</h4>
+          <div class="custom-behavior-fields">
+            <input type="text" id="custom-behavior-name" class="input-field" placeholder="New behavior name...">
+            <input type="text" id="custom-behavior-def" class="input-field" placeholder="Definition (optional)...">
+            <button type="button" id="add-custom-behavior-btn" class="btn primary btn-sm">+ Create &amp; Select</button>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn" data-close-modal="student-modal">Cancel</button>
+          <button type="submit" class="btn primary" id="student-form-submit-btn">Save Student</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Unsaved Changes Confirmation Modal -->
+  <div id="unsaved-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Unsaved Changes</h3>
+      </div>
+      <p id="unsaved-modal-text">You have unsaved data changes on this screen. Would you like to submit your changes before leaving?</p>
+      <div class="modal-actions unsaved-actions">
+        <button type="button" class="btn" id="unsaved-cancel-btn">Stay Here</button>
+        <button type="button" class="btn danger" id="unsaved-discard-btn">Discard Changes</button>
+        <button type="button" class="btn success" id="unsaved-submit-btn">Submit &amp; Continue</button>
       </div>
     </div>
   </div>
 
-  <script>
-    // REPLACE THIS WITH YOUR DEPLOYED APPS SCRIPT EXEC URL
-    const API_URL = 'https://script.google.com/macros/s/AKfycbxHJg2r1zkY5PgAYPYA-DiSHfgeu1A-nvkkDm5FXHoGCJRENx-f9kphPSEq300XqLk/exec';
-
-    let charts = {};
-
-    window.onload = () => {
-      fetch(`${API_URL}?action=getInitialData`)
-        .then(res => res.json())
-        .then(renderMainView);
-    };
-
-    function renderMainView(data) {
-      const bList = document.getElementById('behavior-list');
-      bList.innerHTML = data.behaviors.map(b => `<li>${b}</li>`).join('');
-
-      const sList = document.getElementById('student-list');
-      sList.innerHTML = data.students.map(s => 
-        `<button class="btn" onclick="loadStudent('${s}')">${s}</button>`
-      ).join('');
-    }
-
-    function openModal() { document.getElementById('modal').classList.remove('hidden'); }
-    function closeModal() { 
-      document.getElementById('modal').classList.add('hidden');
-      document.getElementById('new-behavior-input').value = '';
-    }
-
-    function submitBehavior() {
-      const val = document.getElementById('new-behavior-input').value.trim();
-      if (!val) return;
-      closeModal();
-
-      fetch(API_URL, {
-        method: 'POST',
-        body: JSON.stringify({ action: 'addBehavior', behavior: val })
-      })
-      .then(res => res.json())
-      .then(renderMainView);
-    }
-
-    function loadStudent(name) {
-      document.getElementById('main-view').classList.add('hidden');
-      document.getElementById('student-view').classList.remove('hidden');
-      document.getElementById('student-title').innerText = `${name}'s Behaviors`;
-      document.getElementById('student-behavior-list').innerHTML = '<li>Loading...</li>';
-
-      fetch(`${API_URL}?action=getStudentData&studentName=${encodeURIComponent(name)}`)
-        .then(res => res.json())
-        .then(renderStudentView);
-    }
-
-    function goBack() {
-      document.getElementById('student-view').classList.add('hidden');
-      document.getElementById('main-view').classList.remove('hidden');
-    }
-
-    function addInstance(studentName, colIndex) {
-      fetch(API_URL, {
-        method: 'POST',
-        body: JSON.stringify({ action: 'addBehaviorInstance', studentName, colIndex })
-      })
-      .then(res => res.json())
-      .then(renderStudentView);
-    }
-
-    function renderStudentView(data) {
-      if (!data) return;
-      
-      const list = document.getElementById('student-behavior-list');
-      list.innerHTML = data.behaviors.map(b => `
-        <li>
-          <span>${b.name} <span class="badge">${b.count}</span></span>
-          <button class="btn add-btn" onclick="addInstance('${data.studentName}', ${b.colIndex})">+</button>
-        </li>
-      `).join('');
-
-      renderCharts(data);
-    }
-
-    function renderCharts(data) {
-      ['pieChart', 'timeChart', 'dayChart'].forEach(id => {
-        if (charts[id]) charts[id].destroy();
-      });
-
-      const pieCtx = document.getElementById('pieChart').getContext('2d');
-      charts['pieChart'] = new Chart(pieCtx, {
-        type: 'pie',
-        data: {
-          labels: data.behaviors.map(b => b.name),
-          datasets: [{ data: data.behaviors.map(b => b.count) }]
-        },
-        options: { responsive: true, maintainAspectRatio: false }
-      });
-
-      const timeBins = Array(31).fill(0);
-      const dayBins = Array(5).fill(0);
-
-      data.timestamps.forEach(ts => {
-        const d = new Date(ts.time);
-        const day = d.getDay();
-        if (day >= 1 && day <= 5) dayBins[day - 1]++;
-        
-        const h = d.getHours();
-        const m = d.getMinutes();
-        if (h >= 8 && h <= 15) {
-          if (h === 15 && m > 30) return;
-          const minSince8 = (h - 8) * 60 + m;
-          const binIndex = Math.floor(minSince8 / 15);
-          if (binIndex >= 0 && binIndex < 31) timeBins[binIndex]++;
-        }
-      });
-
-      const timeLabels = Array.from({length: 31}, (_, i) => {
-        const mins = i * 15;
-        const h = 8 + Math.floor(mins / 60);
-        const m = (mins % 60).toString().padStart(2, '0');
-        return `${h}:${m}`;
-      });
-
-      const timeCtx = document.getElementById('timeChart').getContext('2d');
-      charts['timeChart'] = new Chart(timeCtx, {
-        type: 'bar',
-        data: {
-          labels: timeLabels,
-          datasets: [{ label: 'Incidents (8:00 - 3:30)', data: timeBins, backgroundColor: '#3b82f6' }]
-        },
-        options: { responsive: true, maintainAspectRatio: false }
-      });
-
-      const dayCtx = document.getElementById('dayChart').getContext('2d');
-      charts['dayChart'] = new Chart(dayCtx, {
-        type: 'bar',
-        data: {
-          labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
-          datasets: [{ label: 'Incidents by Day', data: dayBins, backgroundColor: '#8b5cf6' }]
-        },
-        options: { responsive: true, maintainAspectRatio: false }
-      });
-    }
-  </script>
+  <script src="app.js"></script>
 </body>
 </html>
