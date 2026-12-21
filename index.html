@@ -152,31 +152,19 @@
   </section>
 
   <!-- ==================== 4. STUDENT TRACKING VIEW ==================== -->
-  <section id="student-view" class="view hidden">
-    <div class="view-toolbar student-toolbar">
-      <div class="toolbar-left">
-        <button class="btn" id="student-back-btn">← Student Roster</button>
-        <div>
-          <h2 id="student-tracking-title">Student Name</h2>
-          <span id="unsaved-indicator" class="unsaved-pill hidden">Unsaved Changes</span>
-        </div>
+  <section id="student-view" class="view student-view-compact hidden">
+    <!-- Narrow Date Bar All the Way at the Top -->
+    <div class="panel date-bar date-bar-top">
+      <div class="date-bar-left">
+        <button class="btn btn-sm" id="student-back-btn">← Student Roster</button>
       </div>
-      <div class="toolbar-right">
-        <button class="btn" id="edit-current-student-btn">Edit Target Behaviors</button>
-        <button class="btn accent" id="student-review-data-btn">Review Data</button>
-        <button class="btn success" id="submit-day-data-btn">Submit</button>
-      </div>
-    </div>
-
-    <!-- Date Controls Bar -->
-    <div class="panel date-bar">
       <div class="date-controls">
-        <button id="prev-day-btn" class="btn icon-btn" title="Previous Day">◀</button>
+        <button id="prev-day-btn" class="btn icon-btn icon-btn-sm" title="Previous Day">◀</button>
         <div class="date-display-group">
           <span id="formatted-date-label" class="formatted-date"></span>
-          <input type="date" id="tracking-date-input" class="date-input" aria-label="Select date">
+          <input type="date" id="tracking-date-input" class="date-input date-input-sm" aria-label="Select date">
         </div>
-        <button id="next-day-btn" class="btn icon-btn" title="Next Day">▶</button>
+        <button id="next-day-btn" class="btn icon-btn icon-btn-sm" title="Next Day">▶</button>
         <button id="today-btn" class="btn btn-sm">Today</button>
       </div>
       <div class="day-summary">
@@ -185,24 +173,42 @@
       </div>
     </div>
 
-    <!-- Target Behaviors & Toggleable Definitions Strip -->
-    <div class="panel target-behaviors-strip">
-      <div class="strip-header">
-        <h3>Target Behaviors</h3>
-        <span class="muted-text small">Press "Definition" on any behavior to view or hide its definition.</span>
-      </div>
-      <div id="student-behaviors-bar" class="behaviors-bar"></div>
-    </div>
+    <!-- Two-Column Tracking Workspace -->
+    <div class="student-workspace">
+      <!-- Left Sidebar: Student Name, Action Buttons, and Target Behaviors -->
+      <aside class="panel student-sidebar">
+        <div class="student-sidebar-header">
+          <h2 id="student-tracking-title">Student Name</h2>
+          <span id="unsaved-indicator" class="unsaved-pill hidden">Unsaved Changes</span>
+        </div>
 
-    <!-- 15-Minute School Day Grid (8:40-8:55 through 3:25-3:40) -->
-    <div class="panel grid-panel">
-      <div id="tracking-loading" class="loading-overlay hidden">Loading day data...</div>
-      <div class="grid-scroll-container">
-        <table id="interval-table" class="interval-table">
-          <thead id="interval-thead"></thead>
-          <tbody id="interval-tbody"></tbody>
-          <tfoot id="interval-tfoot"></tfoot>
-        </table>
+        <div class="student-sidebar-actions">
+          <button class="btn success full-width" id="submit-day-data-btn">Submit</button>
+          <button class="btn full-width" id="edit-current-student-btn">Edit Target Behaviors</button>
+          <button class="btn accent full-width" id="student-review-data-btn">Review Data</button>
+        </div>
+
+        <div class="sidebar-divider"></div>
+
+        <div class="sidebar-behaviors-section">
+          <div class="strip-header">
+            <h3>Target Behaviors</h3>
+            <span class="muted-text small">Press "Definition" to view or hide.</span>
+          </div>
+          <div id="student-behaviors-bar" class="behaviors-bar behaviors-sidebar-list"></div>
+        </div>
+      </aside>
+
+      <!-- Right Panel: Compact 15-Minute School Day Grid (8:40-8:55 through 3:25-3:40) -->
+      <div class="panel grid-panel">
+        <div id="tracking-loading" class="loading-overlay hidden">Loading day data...</div>
+        <div class="grid-scroll-container">
+          <table id="interval-table" class="interval-table">
+            <thead id="interval-thead"></thead>
+            <tbody id="interval-tbody"></tbody>
+            <tfoot id="interval-tfoot"></tfoot>
+          </table>
+        </div>
       </div>
     </div>
   </section>
