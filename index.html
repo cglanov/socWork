@@ -13,6 +13,8 @@
   <!-- jsPDF + AutoTable for PDF export of raw data -->
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+  <!-- SheetJS for Excel (.xlsx) spreadsheet export -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 </head>
 <body>
 
@@ -293,6 +295,7 @@
           <button class="btn btn-sm is-active" data-range="30">30d</button>
           <button class="btn btn-sm" data-range="all">All</button>
         </div>
+        <button id="export-spreadsheet-btn" class="btn">Export Spreadsheet</button>
         <button id="print-pdf-btn" class="btn primary">Export PDF</button>
       </div>
     </div>
