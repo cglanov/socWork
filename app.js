@@ -56,7 +56,7 @@ const state = {
 
   // Student tracking state
   selectedStudentId: null,
-  selectedDate: getTodayDateStr(),
+  selectedDate: getTodayWeekdayStr(),
   dayCounts: {},          // { [timeSlot]: { [behaviorName]: number } }
   originalDayCounts: {},  // Baseline snapshot of last loaded/submitted counts
   hasUnsavedTracking: false,
@@ -68,6 +68,7 @@ const state = {
   // Review data state
   reviewLogs: [],         // [{ date, studentId, studentName, timeSlot, behavior, count, updatedBy, updatedAt }]
   reviewSort: { col: 'date', dir: 'desc' },
+  activeQuickRange: 'all',
   toggledBehaviors: {},   // { [behaviorName]: boolean }
   charts: {}
 };
@@ -96,6 +97,41 @@ function addDays(dateStr, delta) {
   return `${y}-${m}-${d}`;
 }
 
+function isWeekend(dateStr) {
+  if (!dateStr) return false;
+  const day = parseLocalDate(dateStr).getDay();
+  return day === 0 || day === 6;
+}
+
+function snapToWeekday(dateStr, direction = -1) {
+  if (!dateStr) return '';
+  let cur = dateStr;
+  const step = direction >= 0 ? 1 : -1;
+  let guard = 0;
+  while (isWeekend(cur) && guard < 7) {
+    cur = addDays(cur, step);
+    guard++;
+  }
+  return cur;
+}
+
+function addWeekdays(dateStr, delta) {
+  if (!dateStr) return getTodayWeekdayStr();
+  if (delta === 0) return snapToWeekday(dateStr, -1);
+  const step = delta > 0 ? 1 : -1;
+  let remaining = Math.abs(delta);
+  let cur = dateStr;
+  while (remaining > 0) {
+    cur = addDays(cur, step);
+    if (!isWeekend(cur)) remaining--;
+  }
+  return cur;
+}
+
+function getTodayWeekdayStr() {
+  return snapToWeekday(getTodayDateStr(), -1);
+}
+
 function formatReadableDate(dateStr) {
   const dt = parseLocalDate(dateStr);
   return dt.toLocaleDateString('en-US', {
@@ -111,13 +147,15 @@ function getDayShort(dateStr) {
   return days[parseLocalDate(dateStr).getDay()];
 }
 
-function getDateRangeArray(startStr, endStr) {
+function getDateRangeArray(startStr, endStr, skipWeekends = true) {
   const dates = [];
   if (!startStr || !endStr || startStr > endStr) return dates;
   let cur = startStr;
   let guard = 0;
-  while (cur <= endStr && guard < 1000) {
-    dates.push(cur);
+  while (cur <= endStr && guard < 2000) {
+    if (!skipWeekends || !isWeekend(cur)) {
+      dates.push(cur);
+    }
     cur = addDays(cur, 1);
     guard++;
   }
@@ -758,7 +796,7 @@ function getBehaviorDefinition(name) {
 
 async function openStudentTracking(studentId, dateStr = null) {
   state.selectedStudentId = studentId;
-  state.selectedDate = dateStr || getTodayDateStr();
+  state.selectedDate = snapToWeekday(dateStr || getTodayDateStr(), -1);
   state.dayCounts = {};
   state.originalDayCounts = {};
   state.hasUnsavedTracking = false;
@@ -1053,14 +1091,31 @@ async function submitDayData() {
   }
 }
 
-function changeTrackingDate(newDateStr) {
-  if (!newDateStr || newDateStr === state.selectedDate) return;
+function changeTrackingDate(newDateStr, directionHint = null) {
   const dateInput = document.getElementById('tracking-date-input');
+  if (!newDateStr) {
+    dateInput.value = state.selectedDate;
+    return;
+  }
+
+  let targetDate = newDateStr;
+  if (isWeekend(targetDate)) {
+    const dir = directionHint !== null
+      ? directionHint
+      : (targetDate > state.selectedDate ? 1 : -1);
+    targetDate = snapToWeekday(targetDate, dir);
+    showToast(`Weekends are skipped — moved to ${formatReadableDate(targetDate)}.`, 'info');
+  }
+
+  if (targetDate === state.selectedDate) {
+    dateInput.value = state.selectedDate;
+    return;
+  }
 
   guardNavigation(() => {
-    state.selectedDate = newDateStr;
-    dateInput.value = newDateStr;
-    document.getElementById('formatted-date-label').textContent = formatReadableDate(newDateStr);
+    state.selectedDate = targetDate;
+    dateInput.value = targetDate;
+    document.getElementById('formatted-date-label').textContent = formatReadableDate(targetDate);
     loadStudentDayData();
   });
 
@@ -1071,9 +1126,47 @@ function changeTrackingDate(newDateStr) {
 
 // ==================== REVIEW DATA VIEW ====================
 function setActiveQuickRange(rangeValue) {
+  state.activeQuickRange = rangeValue;
   document.querySelectorAll('.quick-range-group button').forEach(btn => {
     btn.classList.toggle('is-active', btn.dataset.range === rangeValue);
   });
+}
+
+function syncAllRangeDateInputs() {
+  const startInput = document.getElementById('review-start-date');
+  const endInput = document.getElementById('review-end-date');
+  const today = getTodayWeekdayStr();
+  const logDates = state.reviewLogs.map(l => l.date).filter(Boolean).sort();
+
+  let startVal = '';
+  if (logDates.length > 0) {
+    const earliest = snapToWeekday(logDates[0], -1);
+    startVal = earliest <= today ? earliest : today;
+  }
+
+  startInput.value = startVal;
+  endInput.value = today;
+  startInput.dataset.prevValue = startInput.value;
+  endInput.dataset.prevValue = endInput.value;
+}
+
+function handleReviewDateInputChange(inputEl, defaultWeekendDir) {
+  const raw = inputEl.value;
+  const prev = inputEl.dataset.prevValue || '';
+
+  if (raw && isWeekend(raw)) {
+    let dir = defaultWeekendDir;
+    if (prev && raw !== prev) {
+      dir = raw > prev ? 1 : -1;
+    }
+    const snapped = snapToWeekday(raw, dir);
+    inputEl.value = snapped;
+    showToast(`Weekends are skipped — adjusted to ${formatReadableDate(snapped)}.`, 'info');
+  }
+
+  inputEl.dataset.prevValue = inputEl.value;
+  setActiveQuickRange(null);
+  renderReviewAll();
 }
 
 async function openReviewData(studentId = 'ALL', fromView = 'start') {
@@ -1083,11 +1176,8 @@ async function openReviewData(studentId = 'ALL', fromView = 'start') {
   await fetchInitialData();
   populateReviewStudentSelect(studentId);
 
-  const today = getTodayDateStr();
-  document.getElementById('review-end-date').value = today;
-  document.getElementById('review-start-date').value = addDays(today, -29);
   document.getElementById('raw-search-input').value = '';
-  setActiveQuickRange('30');
+  setActiveQuickRange('all');
 
   await loadReviewLogs();
 }
@@ -1119,6 +1209,10 @@ async function loadReviewLogs() {
     console.error('Failed to load review logs:', err);
     state.reviewLogs = [];
     showToast('Unable to load raw data logs.', 'error');
+  }
+
+  if (state.activeQuickRange === 'all') {
+    syncAllRangeDateInputs();
   }
 
   const uniqueBehaviors = getReviewBehaviorList();
@@ -1277,21 +1371,24 @@ function renderReviewCharts(filteredLogs) {
 function renderTrendLineChart(logs) {
   destroyChart('trendLineChart');
 
+  const today = getTodayWeekdayStr();
   let startDate = document.getElementById('review-start-date').value;
   let endDate = document.getElementById('review-end-date').value;
 
-  if (!startDate || !endDate) {
+  if (!endDate) {
+    endDate = today;
+  }
+  if (!startDate) {
     const logDates = logs.map(l => l.date).filter(Boolean).sort();
     if (logDates.length > 0) {
-      startDate = startDate || logDates[0];
-      endDate = endDate || logDates[logDates.length - 1];
+      const earliest = snapToWeekday(logDates[0], -1);
+      startDate = earliest <= endDate ? earliest : endDate;
     } else {
-      endDate = endDate || getTodayDateStr();
-      startDate = startDate || addDays(endDate, -13);
+      startDate = addWeekdays(endDate, -9);
     }
   }
 
-  const dates = getDateRangeArray(startDate, endDate);
+  const dates = getDateRangeArray(startDate, endDate, true);
   const allBehaviors = Object.keys(state.toggledBehaviors);
 
   const map = {};
@@ -1664,15 +1761,20 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.getElementById('submit-day-data-btn').addEventListener('click', submitDayData);
 
-  // Date navigation
+  // Date navigation (automatically skips Saturdays and Sundays)
   document.getElementById('prev-day-btn').addEventListener('click', () => {
-    changeTrackingDate(addDays(state.selectedDate, -1));
+    changeTrackingDate(addWeekdays(state.selectedDate, -1), -1);
   });
   document.getElementById('next-day-btn').addEventListener('click', () => {
-    changeTrackingDate(addDays(state.selectedDate, 1));
+    changeTrackingDate(addWeekdays(state.selectedDate, 1), 1);
   });
   document.getElementById('today-btn').addEventListener('click', () => {
-    changeTrackingDate(getTodayDateStr());
+    const rawToday = getTodayDateStr();
+    const target = getTodayWeekdayStr();
+    if (target !== rawToday) {
+      showToast(`Weekends are skipped — moved to ${formatReadableDate(target)}.`, 'info');
+    }
+    changeTrackingDate(target, -1);
   });
   document.getElementById('tracking-date-input').addEventListener('change', (e) => {
     changeTrackingDate(e.target.value);
@@ -1687,13 +1789,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
   document.getElementById('review-student-select').addEventListener('change', loadReviewLogs);
-  document.getElementById('review-start-date').addEventListener('change', () => {
-    setActiveQuickRange(null);
-    renderReviewAll();
+  document.getElementById('review-start-date').addEventListener('change', (e) => {
+    handleReviewDateInputChange(e.target, 1);
   });
-  document.getElementById('review-end-date').addEventListener('change', () => {
-    setActiveQuickRange(null);
-    renderReviewAll();
+  document.getElementById('review-end-date').addEventListener('change', (e) => {
+    handleReviewDateInputChange(e.target, -1);
   });
   document.getElementById('raw-search-input').addEventListener('input', renderReviewAll);
   document.getElementById('export-spreadsheet-btn').addEventListener('click', exportRawDataToSpreadsheet);
@@ -1702,14 +1802,19 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.quick-range-group button').forEach(btn => {
     btn.addEventListener('click', () => {
       const range = btn.dataset.range;
-      const today = getTodayDateStr();
+      const startInput = document.getElementById('review-start-date');
+      const endInput = document.getElementById('review-end-date');
+
       if (range === 'all') {
-        document.getElementById('review-start-date').value = '';
-        document.getElementById('review-end-date').value = '';
+        syncAllRangeDateInputs();
       } else {
         const days = Number(range);
-        document.getElementById('review-end-date').value = today;
-        document.getElementById('review-start-date').value = addDays(today, -(days - 1));
+        const endVal = getTodayWeekdayStr();
+        const startVal = snapToWeekday(addDays(endVal, -(days - 1)), 1);
+        startInput.value = startVal;
+        endInput.value = endVal;
+        startInput.dataset.prevValue = startVal;
+        endInput.dataset.prevValue = endVal;
       }
       setActiveQuickRange(range);
       renderReviewAll();
