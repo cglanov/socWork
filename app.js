@@ -578,7 +578,7 @@ function handleLogin(e) {
 
   errorEl.classList.add('hidden');
   state.currentUser = entered;
-  sessionStorage.setItem('bt_username', entered);
+  localStorage.setItem('bt_username', entered);
   enterStartMenu();
 }
 
@@ -599,7 +599,7 @@ function signOut() {
     state.originalDayCounts = {};
     state.hasUnsavedTracking = false;
     state.dirtyLibraryNames.clear();
-    sessionStorage.removeItem('bt_username');
+    localStorage.removeItem('bt_username');
     document.getElementById('app-header').classList.add('hidden');
     document.getElementById('start-menu').classList.add('hidden');
     document.getElementById('login-card').classList.remove('hidden');
@@ -2216,9 +2216,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    ['add-behavior-modal', 'student-modal', 'remove-student-modal'].forEach(id => {
+    ['add-behavior-modal', 'student-modal', 'remove-student-modal', 'ios-install-modal'].forEach(id => {
       const modal = document.getElementById(id);
-      if (!modal.classList.contains('hidden')) closeModal(id);
+      if (modal && !modal.classList.contains('hidden')) closeModal(id);
     });
   });
 
@@ -2262,9 +2262,81 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // Restore active session if already signed in
-  const savedUser = sessionStorage.getItem('bt_username');
+  const savedUser = localStorage.getItem('bt_username');
   if (savedUser && ALLOWED_USERNAMES.includes(savedUser)) {
     state.currentUser = savedUser;
     enterStartMenu();
   }
 });
+
+// ==================== PWA SERVICE WORKER & INSTALL PROMPT ====================
+let deferredInstallPrompt = null;
+
+function isRunningStandalone() {
+  return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+}
+
+function isIosSafari() {
+  const ua = window.navigator.userAgent;
+  const isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isSafari = /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS/.test(ua);
+  return isIos && isSafari;
+}
+
+function initPwa() {
+  // Register Service Worker
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch((err) => {
+        console.warn('Service worker registration failed:', err);
+      });
+    });
+  }
+
+  const installBtn = document.getElementById('install-app-btn');
+  const iosModal = document.getElementById('ios-install-modal');
+  if (!installBtn) return;
+
+  // Hide install prompt if already running as an installed app
+  if (isRunningStandalone()) {
+    installBtn.classList.add('hidden');
+    return;
+  }
+
+  // Android / Chrome / Edge native install prompt
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    installBtn.classList.remove('hidden');
+  });
+
+  // iOS Safari has no beforeinstallprompt event; show manual instructions instead
+  if (isIosSafari()) {
+    installBtn.classList.remove('hidden');
+  }
+
+  installBtn.addEventListener('click', async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      installBtn.classList.add('hidden');
+    } else if (isIosSafari() && iosModal) {
+      iosModal.classList.remove('hidden');
+    }
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    installBtn.classList.add('hidden');
+    showToast('Behavior Tracker installed on your device.', 'success');
+  });
+
+  if (iosModal) {
+    iosModal.addEventListener('click', (e) => {
+      if (e.target === iosModal) closeModal('ios-install-modal');
+    });
+  }
+}
+
+document.addEventListener('DOMContentLoaded', initPwa);
