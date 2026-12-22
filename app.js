@@ -53,6 +53,8 @@ const state = {
 
   behaviors: [],          // [{ name, definition }]
   students: [],           // [{ id, firstName, lastName, fullName, behaviors: [] }]
+  archivedStudents: [],   // [{ id, firstName, lastName, fullName, behaviors: [], archivedAt, archivedBy, logCount, totalIncidents }]
+  pendingRemoveStudentId: null,
 
   // Student tracking state
   selectedStudentId: null,
@@ -169,23 +171,88 @@ function getInitials(fullName) {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
+function formatIsoShortDate(isoStr) {
+  if (!isoStr) return 'Unknown';
+  const dt = new Date(isoStr);
+  if (isNaN(dt.getTime())) return String(isoStr);
+  return dt.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+function getArchiveExpirationInfo(archivedAtIso) {
+  const archivedDt = new Date(archivedAtIso);
+  if (isNaN(archivedDt.getTime())) {
+    return { expiresLabel: '1 year after archiving', daysLeft: null };
+  }
+  const expDt = new Date(archivedDt.getTime());
+  expDt.setFullYear(expDt.getFullYear() + 1);
+  const diffMs = expDt.getTime() - Date.now();
+  const daysLeft = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+  const expiresLabel = expDt.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  return { expiresLabel, daysLeft };
+}
+
 // ==================== API & LOCAL FALLBACK LAYER ====================
 const LOCAL_KEY = 'behavior_tracker_local_db_v2';
 
+function purgeExpiredLocalArchives(db) {
+  const cutoff = new Date();
+  cutoff.setFullYear(cutoff.getFullYear() - 1);
+  const cutoffMs = cutoff.getTime();
+
+  const beforeStu = (db.archivedStudents || []).length;
+  const beforeLogs = (db.archivedLogs || []).length;
+
+  db.archivedStudents = (db.archivedStudents || []).filter(s => {
+    const dt = new Date(s.archivedAt);
+    return isNaN(dt.getTime()) || dt.getTime() > cutoffMs;
+  });
+  db.archivedLogs = (db.archivedLogs || []).filter(l => {
+    const dt = new Date(l.archivedAt);
+    return isNaN(dt.getTime()) || dt.getTime() > cutoffMs;
+  });
+
+  if (db.archivedStudents.length !== beforeStu || db.archivedLogs.length !== beforeLogs) {
+    saveLocalDB(db);
+  }
+}
+
+function enrichLocalArchivedStudents(db) {
+  const logs = db.archivedLogs || [];
+  return (db.archivedStudents || [])
+    .map(s => {
+      const stuLogs = logs.filter(l => l.studentId === s.id);
+      return {
+        ...s,
+        logCount: stuLogs.length,
+        totalIncidents: stuLogs.reduce((sum, l) => sum + (Number(l.count) || 0), 0)
+      };
+    })
+    .sort((a, b) => String(b.archivedAt || '').localeCompare(String(a.archivedAt || '')));
+}
+
 function loadLocalDB() {
+  let db = null;
   try {
     const raw = localStorage.getItem(LOCAL_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) db = JSON.parse(raw);
   } catch (_) {}
-  return {
-    behaviors: [
-      { name: 'Off-Task', definition: 'Looking away from assigned materials or engaging in non-assigned activity for more than 10 seconds.' },
-      { name: 'Verbal Outburst', definition: 'Speaking loudly, yelling, or making disruptive remarks without permission.' },
-      { name: 'Out of Seat', definition: 'Leaving assigned seat or designated work area without staff permission.' }
-    ],
-    students: [],
-    logs: []
-  };
+  if (!db) {
+    db = {
+      behaviors: [
+        { name: 'Off-Task', definition: 'Looking away from assigned materials or engaging in non-assigned activity for more than 10 seconds.' },
+        { name: 'Verbal Outburst', definition: 'Speaking loudly, yelling, or making disruptive remarks without permission.' },
+        { name: 'Out of Seat', definition: 'Leaving assigned seat or designated work area without staff permission.' }
+      ],
+      students: [],
+      logs: [],
+      archivedStudents: [],
+      archivedLogs: []
+    };
+  }
+  if (!Array.isArray(db.archivedStudents)) db.archivedStudents = [];
+  if (!Array.isArray(db.archivedLogs)) db.archivedLogs = [];
+  purgeExpiredLocalArchives(db);
+  return db;
 }
 
 function saveLocalDB(db) {
@@ -217,7 +284,14 @@ async function apiPost(payload) {
 function localApiGet(params) {
   const db = loadLocalDB();
   if (params.action === 'getInitialData') {
-    return { behaviors: db.behaviors, students: db.students };
+    return {
+      behaviors: db.behaviors,
+      students: db.students,
+      archivedStudents: enrichLocalArchivedStudents(db)
+    };
+  }
+  if (params.action === 'getArchivedStudents') {
+    return { archivedStudents: enrichLocalArchivedStudents(db) };
   }
   if (params.action === 'getStudentDayData') {
     const counts = {};
@@ -230,9 +304,10 @@ function localApiGet(params) {
     return { studentId: params.studentId, date: params.date, counts };
   }
   if (params.action === 'getReviewData') {
+    const pool = params.source === 'archive' ? db.archivedLogs : db.logs;
     const logs = params.studentId && params.studentId !== 'ALL'
-      ? db.logs.filter(l => l.studentId === params.studentId)
-      : db.logs;
+      ? pool.filter(l => l.studentId === params.studentId)
+      : pool;
     return { logs };
   }
   return {};
@@ -284,6 +359,61 @@ function localApiPost(payload) {
       }
       return { students: db.students };
     }
+    case 'archiveStudent': {
+      const idx = db.students.findIndex(s => s.id === payload.id);
+      if (idx === -1) throw new Error('Student not found.');
+      const [removed] = db.students.splice(idx, 1);
+      const nowIso = new Date().toISOString();
+      const movedLogs = db.logs.filter(l => l.studentId === payload.id);
+      db.logs = db.logs.filter(l => l.studentId !== payload.id);
+
+      db.archivedStudents.push({
+        ...removed,
+        archivedAt: nowIso,
+        archivedBy: payload.username || ''
+      });
+      movedLogs.forEach(l => {
+        db.archivedLogs.push({
+          ...l,
+          archivedAt: nowIso,
+          archivedBy: payload.username || ''
+        });
+      });
+      saveLocalDB(db);
+      return {
+        success: true,
+        students: db.students,
+        archivedStudents: enrichLocalArchivedStudents(db),
+        movedLogCount: movedLogs.length
+      };
+    }
+    case 'restoreStudent': {
+      const idx = db.archivedStudents.findIndex(s => s.id === payload.id);
+      if (idx === -1) throw new Error('Archived student not found.');
+      const [archived] = db.archivedStudents.splice(idx, 1);
+      const restoredLogs = db.archivedLogs.filter(l => l.studentId === payload.id);
+      db.archivedLogs = db.archivedLogs.filter(l => l.studentId !== payload.id);
+
+      if (!db.students.some(s => s.id === archived.id)) {
+        db.students.push({
+          id: archived.id,
+          firstName: archived.firstName,
+          lastName: archived.lastName,
+          fullName: archived.fullName,
+          behaviors: archived.behaviors || []
+        });
+      }
+      restoredLogs.forEach(l => {
+        const { archivedAt, archivedBy, ...cleanLog } = l;
+        db.logs.push(cleanLog);
+      });
+      saveLocalDB(db);
+      return {
+        success: true,
+        students: db.students,
+        archivedStudents: enrichLocalArchivedStudents(db)
+      };
+    }
     case 'saveDayData': {
       db.logs = db.logs.filter(l => !(l.studentId === payload.studentId && l.date === payload.date));
       const nowIso = new Date().toISOString();
@@ -319,8 +449,7 @@ function normalizeInitialData(data) {
     return { name: b.name || '', definition: b.definition || '' };
   }).filter(b => b.name);
 
-  const rawStudents = data.students || [];
-  const students = rawStudents.map((s, idx) => {
+  const normalizeStudent = (s, idx) => {
     if (typeof s === 'string') {
       const parts = s.trim().split(/\s+/);
       const firstName = parts[0] || s;
@@ -334,11 +463,20 @@ function normalizeInitialData(data) {
       firstName,
       lastName,
       fullName: s.fullName || `${firstName} ${lastName}`.trim(),
-      behaviors: Array.isArray(s.behaviors) ? s.behaviors : []
+      behaviors: Array.isArray(s.behaviors) ? s.behaviors : [],
+      ...(s.archivedAt !== undefined ? {
+        archivedAt: s.archivedAt || '',
+        archivedBy: s.archivedBy || '',
+        logCount: Number(s.logCount) || 0,
+        totalIncidents: Number(s.totalIncidents) || 0
+      } : {})
     };
-  });
+  };
 
-  return { behaviors, students };
+  const students = (data.students || []).map(normalizeStudent);
+  const archivedStudents = (data.archivedStudents || []).map(normalizeStudent);
+
+  return { behaviors, students, archivedStudents };
 }
 
 // ==================== UI HELPERS ====================
@@ -363,6 +501,7 @@ function escapeHtml(str) {
 
 function updateConnectionBadge() {
   const badge = document.getElementById('connection-badge');
+  if (!badge) return;
   if (state.useLocalMode) {
     badge.textContent = 'Local Demo Mode';
     badge.className = 'status-pill status-local';
@@ -398,6 +537,7 @@ function showView(viewName) {
     start: 'start-view',
     library: 'behavior-library-view',
     roster: 'roster-view',
+    archive: 'archive-view',
     student: 'student-view',
     review: 'review-view'
   };
@@ -413,6 +553,8 @@ async function fetchInitialData() {
     const normalized = normalizeInitialData(raw);
     state.behaviors = normalized.behaviors;
     state.students = normalized.students;
+    state.archivedStudents = normalized.archivedStudents;
+    updateArchiveCountBadge();
     document.getElementById('offline-banner').classList.add('hidden');
   } catch (err) {
     console.error('Failed to load initial data:', err);
@@ -606,6 +748,14 @@ async function handleAddBehaviorSubmit(e) {
 }
 
 // ==================== STUDENT ROSTER VIEW ====================
+function updateArchiveCountBadge() {
+  const badge = document.getElementById('archive-count-badge');
+  if (!badge) return;
+  const count = state.archivedStudents.length;
+  badge.textContent = count;
+  badge.classList.toggle('hidden', count === 0);
+}
+
 async function openStudentRoster() {
   showView('roster');
   await fetchInitialData();
@@ -613,6 +763,7 @@ async function openStudentRoster() {
 }
 
 function renderStudentRoster() {
+  updateArchiveCountBadge();
   const grid = document.getElementById('student-roster-grid');
   const empty = document.getElementById('roster-empty-state');
 
@@ -635,7 +786,10 @@ function renderStudentRoster() {
         </span>
       </button>
       <div class="student-card-footer">
-        <button type="button" class="btn btn-sm btn-ghost edit-student-btn" data-student-id="${escapeHtml(s.id)}">Edit</button>
+        <div class="student-card-actions">
+          <button type="button" class="btn btn-sm btn-ghost edit-student-btn" data-student-id="${escapeHtml(s.id)}">Edit</button>
+          <button type="button" class="btn btn-sm btn-ghost-danger remove-student-btn" data-student-id="${escapeHtml(s.id)}">Remove</button>
+        </div>
         <button type="button" class="btn btn-sm primary open-student-btn" data-student-id="${escapeHtml(s.id)}">Track →</button>
       </div>
     </div>
@@ -648,6 +802,174 @@ function renderStudentRoster() {
   grid.querySelectorAll('.edit-student-btn').forEach(btn => {
     btn.addEventListener('click', () => openStudentModal(btn.dataset.studentId));
   });
+
+  grid.querySelectorAll('.remove-student-btn').forEach(btn => {
+    btn.addEventListener('click', () => openRemoveStudentModal(btn.dataset.studentId));
+  });
+}
+
+// ==================== REMOVE / ARCHIVE STUDENT ====================
+function openRemoveStudentModal(studentId) {
+  const student = state.students.find(s => s.id === studentId);
+  if (!student) return;
+
+  state.pendingRemoveStudentId = student.id;
+  document.getElementById('remove-student-name').textContent = student.fullName;
+  document.getElementById('remove-student-modal').classList.remove('hidden');
+}
+
+async function confirmRemoveStudent() {
+  const studentId = state.pendingRemoveStudentId;
+  const student = state.students.find(s => s.id === studentId);
+  if (!student) {
+    closeModal('remove-student-modal');
+    return;
+  }
+
+  const confirmBtn = document.getElementById('confirm-remove-student-btn');
+  confirmBtn.disabled = true;
+  confirmBtn.textContent = 'Removing...';
+
+  try {
+    const res = await apiPost({
+      action: 'archiveStudent',
+      id: student.id,
+      username: state.currentUser || ''
+    });
+
+    if (res && res.students) {
+      const normalized = normalizeInitialData(res);
+      state.students = normalized.students;
+      state.archivedStudents = normalized.archivedStudents;
+    } else {
+      state.students = state.students.filter(s => s.id !== student.id);
+    }
+
+    state.pendingRemoveStudentId = null;
+    closeModal('remove-student-modal');
+    updateArchiveCountBadge();
+    showToast(`Removed ${student.fullName}. Data moved to Archive.`, 'success');
+
+    if (state.currentView === 'student' && state.selectedStudentId === student.id) {
+      state.selectedStudentId = null;
+      state.dayCounts = {};
+      state.originalDayCounts = {};
+      state.hasUnsavedTracking = false;
+      updateUnsavedUI();
+      showView('roster');
+      renderStudentRoster();
+    } else if (state.currentView === 'roster') {
+      renderStudentRoster();
+    }
+  } catch (err) {
+    console.error('Failed to archive student:', err);
+    showToast('Failed to remove student.', 'error');
+  } finally {
+    confirmBtn.disabled = false;
+    confirmBtn.textContent = 'Yes, Remove Student';
+  }
+}
+
+// ==================== ARCHIVED STUDENTS VIEW ====================
+async function openArchiveView() {
+  showView('archive');
+  document.getElementById('archive-search-input').value = '';
+  await fetchInitialData();
+  renderArchiveView();
+}
+
+function renderArchiveView() {
+  const filter = (document.getElementById('archive-search-input').value || '').trim().toLowerCase();
+  const grid = document.getElementById('archived-student-grid');
+  const empty = document.getElementById('archive-empty-state');
+
+  const filtered = state.archivedStudents.filter(s =>
+    s.fullName.toLowerCase().includes(filter) ||
+    (s.behaviors || []).some(b => b.toLowerCase().includes(filter))
+  );
+
+  document.getElementById('archive-total-badge').textContent =
+    `${state.archivedStudents.length} archived`;
+
+  if (filtered.length === 0) {
+    grid.innerHTML = '';
+    empty.classList.remove('hidden');
+    empty.querySelector('p').textContent = state.archivedStudents.length === 0
+      ? 'No archived students.'
+      : 'No archived students match your search.';
+    return;
+  }
+
+  empty.classList.add('hidden');
+
+  grid.innerHTML = filtered.map(s => {
+    const exp = getArchiveExpirationInfo(s.archivedAt);
+    const daysText = exp.daysLeft !== null
+      ? `Auto-deletes ${exp.expiresLabel} (${exp.daysLeft} day${exp.daysLeft === 1 ? '' : 's'} left)`
+      : `Auto-deletes ${exp.expiresLabel}`;
+    const isSoon = exp.daysLeft !== null && exp.daysLeft <= 30;
+    const logSummary = `${s.logCount || 0} log record${s.logCount === 1 ? '' : 's'} · ${s.totalIncidents || 0} incident${s.totalIncidents === 1 ? '' : 's'}`;
+
+    return `
+      <div class="archive-card">
+        <div class="archive-card-body">
+          <div class="archive-card-top">
+            <span class="student-avatar student-avatar-archived" aria-hidden="true">${escapeHtml(getInitials(s.fullName))}</span>
+            <div class="student-card-info">
+              <span class="student-card-name">${escapeHtml(s.fullName)}</span>
+              <span class="student-card-meta">${s.behaviors.length} target behavior${s.behaviors.length === 1 ? '' : 's'}</span>
+            </div>
+          </div>
+          <div class="archive-meta-list">
+            <span>Archived ${escapeHtml(formatIsoShortDate(s.archivedAt))}${s.archivedBy ? ` by ${escapeHtml(s.archivedBy)}` : ''}</span>
+            <span>${escapeHtml(logSummary)}</span>
+            <span class="archive-expiry-pill ${isSoon ? 'is-soon' : ''}">${escapeHtml(daysText)}</span>
+          </div>
+        </div>
+        <div class="student-card-footer">
+          <button type="button" class="btn btn-sm btn-ghost restore-student-btn" data-student-id="${escapeHtml(s.id)}">Restore</button>
+          <button type="button" class="btn btn-sm accent review-archived-btn" data-student-id="${escapeHtml(s.id)}">Review Data</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  grid.querySelectorAll('.restore-student-btn').forEach(btn => {
+    btn.addEventListener('click', () => handleRestoreStudent(btn.dataset.studentId, btn));
+  });
+
+  grid.querySelectorAll('.review-archived-btn').forEach(btn => {
+    btn.addEventListener('click', () => openReviewData(btn.dataset.studentId, 'archive'));
+  });
+}
+
+async function handleRestoreStudent(studentId, btnEl) {
+  const student = state.archivedStudents.find(s => s.id === studentId);
+  if (!student) return;
+
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = 'Restoring...';
+  }
+
+  try {
+    const res = await apiPost({ action: 'restoreStudent', id: studentId });
+    if (res && res.students) {
+      const normalized = normalizeInitialData(res);
+      state.students = normalized.students;
+      state.archivedStudents = normalized.archivedStudents;
+    }
+    updateArchiveCountBadge();
+    renderArchiveView();
+    showToast(`Restored ${student.fullName} to Student Roster.`, 'success');
+  } catch (err) {
+    console.error('Failed to restore student:', err);
+    showToast('Failed to restore student.', 'error');
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.textContent = 'Restore';
+    }
+  }
 }
 
 // ==================== ADD / EDIT STUDENT MODAL ====================
@@ -662,6 +984,11 @@ function openStudentModal(studentId = null) {
   document.getElementById('student-last-name').value = student ? student.lastName : '';
   document.getElementById('custom-behavior-name').value = '';
   document.getElementById('custom-behavior-def').value = '';
+
+  const removeBtn = document.getElementById('modal-remove-student-btn');
+  if (removeBtn) {
+    removeBtn.classList.toggle('hidden', !isEdit);
+  }
 
   const selectedSet = new Set(student ? student.behaviors : []);
   renderStudentBehaviorChecklist(selectedSet);
@@ -1182,18 +1509,37 @@ async function openReviewData(studentId = 'ALL', fromView = 'start') {
   await loadReviewLogs();
 }
 
+function isArchivedStudentId(studentId) {
+  return Boolean(studentId && state.archivedStudents.some(s => s.id === studentId));
+}
+
 function populateReviewStudentSelect(selectedId) {
   const select = document.getElementById('review-student-select');
-  const sorted = [...state.students].sort((a, b) => a.fullName.localeCompare(b.fullName));
-  select.innerHTML = `<option value="ALL">All Students</option>` +
-    sorted.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.fullName)}</option>`).join('');
-  select.value = selectedId && sorted.some(s => s.id === selectedId) ? selectedId : 'ALL';
+  const sortedActive = [...state.students].sort((a, b) => a.fullName.localeCompare(b.fullName));
+  const sortedArchived = [...state.archivedStudents].sort((a, b) => a.fullName.localeCompare(b.fullName));
+
+  let html = `<option value="ALL">All Active Students</option>` +
+    sortedActive.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.fullName)}</option>`).join('');
+
+  if (sortedArchived.length > 0) {
+    html += `<optgroup label="Archived Students">` +
+      sortedArchived.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.fullName)} (Archived)</option>`).join('') +
+      `</optgroup>`;
+  }
+
+  select.innerHTML = html;
+  const exists = selectedId && (
+    sortedActive.some(s => s.id === selectedId) ||
+    sortedArchived.some(s => s.id === selectedId)
+  );
+  select.value = exists ? selectedId : 'ALL';
 }
 
 async function loadReviewLogs() {
   const studentId = document.getElementById('review-student-select').value;
+  const source = isArchivedStudentId(studentId) ? 'archive' : 'active';
   try {
-    const res = await apiGet({ action: 'getReviewData', studentId });
+    const res = await apiGet({ action: 'getReviewData', studentId, source });
     state.reviewLogs = (res && Array.isArray(res.logs)) ? res.logs.map(l => ({
       date: l.date || '',
       day: getDayShort(l.date || getTodayDateStr()),
@@ -1230,7 +1576,8 @@ function getReviewBehaviorList() {
   state.reviewLogs.forEach(l => { if (l.behavior) set.add(l.behavior); });
   const studentId = document.getElementById('review-student-select').value;
   if (studentId !== 'ALL') {
-    const stu = state.students.find(s => s.id === studentId);
+    const stu = state.students.find(s => s.id === studentId) ||
+      state.archivedStudents.find(s => s.id === studentId);
     if (stu) stu.behaviors.forEach(b => set.add(b));
   }
   return Array.from(set).sort((a, b) => a.localeCompare(b));
@@ -1748,6 +2095,16 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('empty-add-student-btn').addEventListener('click', () => openStudentModal(null));
   document.getElementById('student-form').addEventListener('submit', handleStudentFormSubmit);
   document.getElementById('add-custom-behavior-btn').addEventListener('click', handleAddCustomBehaviorInModal);
+  document.getElementById('open-archive-btn').addEventListener('click', openArchiveView);
+  document.getElementById('archive-back-btn').addEventListener('click', openStudentRoster);
+  document.getElementById('archive-search-input').addEventListener('input', renderArchiveView);
+  document.getElementById('modal-remove-student-btn').addEventListener('click', () => {
+    const editId = document.getElementById('student-edit-id').value;
+    if (!editId) return;
+    closeModal('student-modal');
+    openRemoveStudentModal(editId);
+  });
+  document.getElementById('confirm-remove-student-btn').addEventListener('click', confirmRemoveStudent);
 
   // Student Tracking view controls
   document.getElementById('student-back-btn').addEventListener('click', () => {
@@ -1784,6 +2141,8 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('review-back-btn').addEventListener('click', () => {
     if (state.previousViewBeforeReview === 'student' && state.selectedStudentId) {
       openStudentTracking(state.selectedStudentId, state.selectedDate);
+    } else if (state.previousViewBeforeReview === 'archive') {
+      openArchiveView();
     } else {
       showView('start');
     }
@@ -1848,7 +2207,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // Click backdrop or press Escape to close standard modals
-  ['add-behavior-modal', 'student-modal'].forEach(id => {
+  ['add-behavior-modal', 'student-modal', 'remove-student-modal'].forEach(id => {
     const modal = document.getElementById(id);
     modal.addEventListener('click', (e) => {
       if (e.target === modal) closeModal(id);
@@ -1857,7 +2216,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    ['add-behavior-modal', 'student-modal'].forEach(id => {
+    ['add-behavior-modal', 'student-modal', 'remove-student-modal'].forEach(id => {
       const modal = document.getElementById(id);
       if (!modal.classList.contains('hidden')) closeModal(id);
     });
