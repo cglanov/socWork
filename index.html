@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Social Work Data Tracker</title>
+  <title>Behavior Tracker</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -27,7 +27,7 @@
             <path d="M9.5 11.5 12 14l2.5-2.5"/>
           </svg>
         </span>
-        <span class="brand-name">Social Work Data Tracker</span>
+        <span class="brand-name">Behavior Tracker</span>
       </button>
       <span id="connection-badge" class="status-pill status-live" title="Data storage mode">Google Sheets</span>
     </div>
@@ -62,7 +62,7 @@
               <path d="M9.5 11.5 12 14l2.5-2.5"/>
             </svg>
           </div>
-          <h1 class="display-title">Social Work Data Tracker</h1>
+          <h1 class="display-title">Behavior Tracker</h1>
           <p class="subtitle">Enter your authorized username to begin.</p>
         </div>
         <form id="login-form" class="login-form" novalidate>
@@ -141,3 +141,311 @@
         </button>
       </div>
     </section>
+  </main>
+
+  <!-- ==================== 2. BEHAVIOR LIBRARY VIEW ==================== -->
+  <section id="behavior-library-view" class="view hidden">
+    <div class="view-toolbar">
+      <div class="toolbar-left">
+        <button class="btn btn-ghost" id="library-back-btn">← Start</button>
+        <div class="toolbar-title">
+          <h2>Behavior Library</h2>
+          <p class="muted-text">Maintain clear, observable definitions shared across student profiles.</p>
+        </div>
+      </div>
+      <div class="toolbar-right">
+        <button class="btn primary" id="open-add-behavior-btn">+ Add Target Behavior</button>
+      </div>
+    </div>
+
+    <div class="panel library-panel">
+      <div class="library-search-row">
+        <div class="search-input-wrap">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+          </svg>
+          <input type="text" id="library-search-input" class="input-field has-icon" placeholder="Search behaviors or definitions...">
+        </div>
+        <span id="library-count-badge" class="badge">0 behaviors</span>
+      </div>
+      <ul id="behavior-library-list" class="library-list"></ul>
+    </div>
+  </section>
+
+  <!-- ==================== 3. STUDENT ROSTER VIEW ==================== -->
+  <section id="roster-view" class="view hidden">
+    <div class="view-toolbar">
+      <div class="toolbar-left">
+        <button class="btn btn-ghost" id="roster-back-btn">← Start</button>
+        <div class="toolbar-title">
+          <h2>Student Roster</h2>
+          <p class="muted-text">Choose a student to open their daily tracking sheet or edit assigned behaviors.</p>
+        </div>
+      </div>
+      <div class="toolbar-right">
+        <button class="btn primary" id="open-add-student-btn">+ Add New Student</button>
+      </div>
+    </div>
+
+    <div class="panel roster-panel">
+      <div id="student-roster-grid" class="student-grid"></div>
+      <div id="roster-empty-state" class="empty-state hidden">
+        <p>No students have been added yet.</p>
+        <button class="btn primary" id="empty-add-student-btn">+ Add New Student</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 4. STUDENT TRACKING VIEW ==================== -->
+  <section id="student-view" class="view student-view-compact hidden">
+    <!-- Narrow Date Bar All the Way at the Top -->
+    <div class="panel date-bar date-bar-top">
+      <div class="date-bar-left">
+        <button class="btn btn-sm btn-ghost" id="student-back-btn">← Roster</button>
+      </div>
+      <div class="date-controls">
+        <button id="prev-day-btn" class="btn icon-btn icon-btn-sm" title="Previous Day" aria-label="Previous Day">‹</button>
+        <div class="date-display-group">
+          <span id="formatted-date-label" class="formatted-date"></span>
+          <input type="date" id="tracking-date-input" class="date-input date-input-sm" aria-label="Select date">
+        </div>
+        <button id="next-day-btn" class="btn icon-btn icon-btn-sm" title="Next Day" aria-label="Next Day">›</button>
+        <button id="today-btn" class="btn btn-sm btn-soft">Today</button>
+      </div>
+      <div class="day-summary">
+        <span class="muted-text small">Day Total</span>
+        <strong id="day-grand-total" class="total-badge">0</strong>
+      </div>
+    </div>
+
+    <!-- Two-Column Tracking Workspace -->
+    <div class="student-workspace">
+      <!-- Left Sidebar: Student Name, Action Buttons, and Target Behaviors -->
+      <aside class="panel student-sidebar">
+        <div class="student-sidebar-header">
+          <div class="student-sidebar-identity">
+            <span id="student-sidebar-avatar" class="student-avatar student-avatar-lg" aria-hidden="true">ST</span>
+            <div>
+              <h2 id="student-tracking-title">Student Name</h2>
+              <span id="unsaved-indicator" class="unsaved-pill hidden">Unsaved Changes</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="student-sidebar-actions">
+          <button class="btn success full-width" id="submit-day-data-btn">Submit</button>
+          <button class="btn accent full-width" id="student-review-data-btn">Review Data</button>
+          <button class="btn full-width" id="edit-current-student-btn">Edit Target Behaviors</button>
+        </div>
+
+        <div class="sidebar-divider"></div>
+
+        <div class="sidebar-behaviors-section">
+          <div class="strip-header">
+            <h3>Target Behaviors</h3>
+            <span class="muted-text small">Toggle definitions as needed.</span>
+          </div>
+          <div id="student-behaviors-bar" class="behaviors-bar behaviors-sidebar-list"></div>
+        </div>
+      </aside>
+
+      <!-- Right Panel: Compact 15-Minute School Day Grid (8:40-8:55 through 3:25-3:40) -->
+      <div class="panel grid-panel">
+        <div id="tracking-loading" class="loading-overlay hidden">
+          <span class="loading-pill">Loading day data…</span>
+        </div>
+        <div class="grid-scroll-container">
+          <table id="interval-table" class="interval-table">
+            <thead id="interval-thead"></thead>
+            <tbody id="interval-tbody"></tbody>
+            <tfoot id="interval-tfoot"></tfoot>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 5. REVIEW DATA VIEW ==================== -->
+  <section id="review-view" class="view hidden">
+    <div class="view-toolbar review-toolbar">
+      <div class="toolbar-left">
+        <button class="btn btn-ghost" id="review-back-btn">← Back</button>
+        <div class="toolbar-title">
+          <h2>Review Data</h2>
+          <p class="muted-text" id="review-subtitle">Raw spreadsheet logs and behavior analytics</p>
+        </div>
+      </div>
+      <div class="toolbar-right review-controls">
+        <div class="control-group">
+          <label for="review-student-select">Student</label>
+          <select id="review-student-select" class="input-field"></select>
+        </div>
+        <div class="control-group">
+          <label for="review-start-date">From</label>
+          <input type="date" id="review-start-date" class="input-field">
+        </div>
+        <div class="control-group">
+          <label for="review-end-date">To</label>
+          <input type="date" id="review-end-date" class="input-field">
+        </div>
+        <div class="quick-range-group">
+          <button class="btn btn-sm" data-range="7">7d</button>
+          <button class="btn btn-sm is-active" data-range="30">30d</button>
+          <button class="btn btn-sm" data-range="all">All</button>
+        </div>
+        <button id="print-pdf-btn" class="btn primary">Export PDF</button>
+      </div>
+    </div>
+
+    <div class="review-split">
+      <!-- Left Panel: Raw Data Spreadsheet -->
+      <div class="panel review-left-panel">
+        <div class="panel-header-row">
+          <div>
+            <h3>Raw Data</h3>
+            <span id="raw-data-summary" class="muted-text small">0 rows · 0 total incidents</span>
+          </div>
+          <input type="text" id="raw-search-input" class="input-field search-sm" placeholder="Filter records...">
+        </div>
+        <div class="spreadsheet-wrapper">
+          <table id="raw-data-table" class="spreadsheet-table">
+            <thead>
+              <tr>
+                <th data-sort="date" class="sortable">Date <span class="sort-icon"></span></th>
+                <th data-sort="day" class="sortable">Day <span class="sort-icon"></span></th>
+                <th data-sort="timeSlot" class="sortable">Time Slot <span class="sort-icon"></span></th>
+                <th data-sort="studentName" class="sortable">Student <span class="sort-icon"></span></th>
+                <th data-sort="behavior" class="sortable">Behavior <span class="sort-icon"></span></th>
+                <th data-sort="count" class="sortable num-col">Count <span class="sort-icon"></span></th>
+                <th data-sort="updatedBy" class="sortable">Logged By <span class="sort-icon"></span></th>
+              </tr>
+            </thead>
+            <tbody id="raw-data-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Right Panel: Infographics -->
+      <div class="panel review-right-panel">
+        <div class="chart-card">
+          <div class="chart-card-header">
+            <h3>Behavior Trends Over Time</h3>
+            <span class="muted-text small">Toggle target behaviors</span>
+          </div>
+          <div id="line-behavior-toggles" class="toggle-chips"></div>
+          <div class="chart-box chart-box-tall">
+            <canvas id="trendLineChart"></canvas>
+          </div>
+        </div>
+
+        <div class="chart-card">
+          <h3>Behavior Breakdown</h3>
+          <div class="chart-box">
+            <canvas id="pieChart"></canvas>
+          </div>
+        </div>
+
+        <div class="chart-card">
+          <h3>Incidents by Time of Day <span class="muted-text small">(8:40 – 3:40)</span></h3>
+          <div class="chart-box">
+            <canvas id="timeChart"></canvas>
+          </div>
+        </div>
+
+        <div class="chart-card">
+          <h3>Incidents by Day of Week</h3>
+          <div class="chart-box">
+            <canvas id="dayChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== MODALS ==================== -->
+
+  <!-- Add New Target Behavior Modal -->
+  <div id="add-behavior-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Add Target Behavior</h3>
+        <button class="modal-close" data-close-modal="add-behavior-modal" aria-label="Close">×</button>
+      </div>
+      <form id="add-behavior-form">
+        <div class="form-group">
+          <label for="new-behavior-name">Behavior Name *</label>
+          <input type="text" id="new-behavior-name" class="input-field" placeholder="e.g. Verbal Outburst" required>
+        </div>
+        <div class="form-group">
+          <label for="new-behavior-definition">Definition</label>
+          <textarea id="new-behavior-definition" class="input-field" rows="4" placeholder="Enter a clear, observable definition..."></textarea>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal="add-behavior-modal">Cancel</button>
+          <button type="submit" class="btn primary">Add Behavior</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add / Edit Student Modal -->
+  <div id="student-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content modal-lg">
+      <div class="modal-header">
+        <h3 id="student-modal-title">Add New Student</h3>
+        <button class="modal-close" data-close-modal="student-modal" aria-label="Close">×</button>
+      </div>
+      <form id="student-form">
+        <input type="hidden" id="student-edit-id">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="student-first-name">First Name *</label>
+            <input type="text" id="student-first-name" class="input-field" placeholder="First name" required>
+          </div>
+          <div class="form-group">
+            <label for="student-last-name">Last Name *</label>
+            <input type="text" id="student-last-name" class="input-field" placeholder="Last name" required>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Select Target Behaviors</label>
+          <div id="student-behavior-checklist" class="behavior-checklist"></div>
+        </div>
+
+        <!-- Inline Custom Behavior Creator -->
+        <div class="custom-behavior-box">
+          <h4>Create New Custom Behavior (Adds to Behavior Library)</h4>
+          <div class="custom-behavior-fields">
+            <input type="text" id="custom-behavior-name" class="input-field" placeholder="New behavior name...">
+            <input type="text" id="custom-behavior-def" class="input-field" placeholder="Definition (optional)...">
+            <button type="button" id="add-custom-behavior-btn" class="btn primary btn-sm">+ Create &amp; Select</button>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal="student-modal">Cancel</button>
+          <button type="submit" class="btn primary" id="student-form-submit-btn">Save Student</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Unsaved Changes Confirmation Modal -->
+  <div id="unsaved-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Unsaved Changes</h3>
+      </div>
+      <p id="unsaved-modal-text" class="modal-body-text">You have unsaved data changes on this screen. Would you like to submit your changes before leaving?</p>
+      <div class="modal-actions unsaved-actions">
+        <button type="button" class="btn btn-ghost" id="unsaved-cancel-btn">Stay Here</button>
+        <button type="button" class="btn danger-soft" id="unsaved-discard-btn">Discard</button>
+        <button type="button" class="btn success" id="unsaved-submit-btn">Submit &amp; Continue</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
