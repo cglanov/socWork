@@ -185,6 +185,9 @@
         </div>
       </div>
       <div class="toolbar-right">
+        <button class="btn" id="open-archive-btn">
+          Archive <span id="archive-count-badge" class="badge badge-inline hidden">0</span>
+        </button>
         <button class="btn primary" id="open-add-student-btn">+ Add New Student</button>
       </div>
     </div>
@@ -194,6 +197,40 @@
       <div id="roster-empty-state" class="empty-state hidden">
         <p>No students have been added yet.</p>
         <button class="btn primary" id="empty-add-student-btn">+ Add New Student</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 3B. ARCHIVED STUDENTS VIEW ==================== -->
+  <section id="archive-view" class="view hidden">
+    <div class="view-toolbar">
+      <div class="toolbar-left">
+        <button class="btn btn-ghost" id="archive-back-btn">← Roster</button>
+        <div class="toolbar-title">
+          <h2>Archived Students</h2>
+          <p class="muted-text">Removed students and their behavior logs are moved to the spreadsheet's Archive tab.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel archive-panel">
+      <div class="archive-notice">
+        Archived student profiles and behavior logs are retained for <strong>1 year</strong> from the date removed, after which they are automatically deleted.
+      </div>
+
+      <div class="library-search-row">
+        <div class="search-input-wrap">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+          </svg>
+          <input type="text" id="archive-search-input" class="input-field has-icon" placeholder="Search archived students...">
+        </div>
+        <span id="archive-total-badge" class="badge">0 archived</span>
+      </div>
+
+      <div id="archived-student-grid" class="student-grid archive-grid"></div>
+      <div id="archive-empty-state" class="empty-state hidden">
+        <p>No archived students.</p>
       </div>
     </div>
   </section>
@@ -426,9 +463,12 @@
           </div>
         </div>
 
-        <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" data-close-modal="student-modal">Cancel</button>
-          <button type="submit" class="btn primary" id="student-form-submit-btn">Save Student</button>
+        <div class="modal-actions modal-actions-split">
+          <button type="button" class="btn danger-soft hidden" id="modal-remove-student-btn">Remove Student</button>
+          <div class="modal-actions-right">
+            <button type="button" class="btn btn-ghost" data-close-modal="student-modal">Cancel</button>
+            <button type="submit" class="btn primary" id="student-form-submit-btn">Save Student</button>
+          </div>
         </div>
       </form>
     </div>
@@ -445,6 +485,26 @@
         <button type="button" class="btn btn-ghost" id="unsaved-cancel-btn">Stay Here</button>
         <button type="button" class="btn danger-soft" id="unsaved-discard-btn">Discard</button>
         <button type="button" class="btn success" id="unsaved-submit-btn">Submit &amp; Continue</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Remove Student Confirmation Modal -->
+  <div id="remove-student-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="remove-student-modal-title">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="remove-student-modal-title">Remove Student?</h3>
+        <button class="modal-close" data-close-modal="remove-student-modal" aria-label="Close">×</button>
+      </div>
+      <p class="modal-body-text">
+        Are you sure you want to remove <strong id="remove-student-name"></strong> from the active student roster?
+      </p>
+      <p class="modal-body-text modal-subtext">
+        Their profile and all logged behavior data will be moved to the <strong>Archive</strong> tab on the spreadsheet and automatically deleted after <strong>1 year</strong>.
+      </p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-close-modal="remove-student-modal">Cancel</button>
+        <button type="button" class="btn danger" id="confirm-remove-student-btn">Yes, Remove Student</button>
       </div>
     </div>
   </div>
