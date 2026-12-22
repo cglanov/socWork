@@ -1484,6 +1484,85 @@ function renderDayChart(logs) {
   });
 }
 
+function exportRawDataToSpreadsheet() {
+  const rows = sortReviewLogs(getFilteredReviewLogs());
+  const select = document.getElementById('review-student-select');
+  const studentLabel = select.options[select.selectedIndex]?.text || 'All Students';
+  const startDate = document.getElementById('review-start-date').value || 'Beginning';
+  const endDate = document.getElementById('review-end-date').value || 'Present';
+  const totalIncidents = rows.reduce((sum, r) => sum + r.count, 0);
+  const safeName = studentLabel.replace(/[^a-z0-9]+/gi, '_').toLowerCase();
+  const baseFilename = `behavior_data_${safeName}_${getTodayDateStr()}`;
+
+  const headers = ['Date', 'Day', 'Time Slot', 'Student', 'Behavior', 'Count', 'Logged By'];
+  const rawSheetRows = [
+    headers,
+    ...rows.map(r => [r.date, r.day, r.timeSlot, r.studentName, r.behavior, r.count, r.updatedBy || ''])
+  ];
+
+  // Primary export: Excel workbook (.xlsx) via SheetJS
+  if (typeof window.XLSX !== 'undefined') {
+    const wb = window.XLSX.utils.book_new();
+
+    const rawWs = window.XLSX.utils.aoa_to_sheet(rawSheetRows);
+    rawWs['!cols'] = [
+      { wch: 12 }, // Date
+      { wch: 6 },  // Day
+      { wch: 13 }, // Time Slot
+      { wch: 22 }, // Student
+      { wch: 24 }, // Behavior
+      { wch: 8 },  // Count
+      { wch: 20 }  // Logged By
+    ];
+    window.XLSX.utils.book_append_sheet(wb, rawWs, 'Raw Data');
+
+    // Summary tab with report metadata and totals by behavior
+    const behaviorTotals = {};
+    rows.forEach(r => {
+      behaviorTotals[r.behavior] = (behaviorTotals[r.behavior] || 0) + r.count;
+    });
+    const summaryRows = [
+      ['Behavior Tracker — Export Summary', ''],
+      ['Student', studentLabel],
+      ['Date Range', `${startDate} to ${endDate}`],
+      ['Total Records', rows.length],
+      ['Total Incidents', totalIncidents],
+      ['Generated', new Date().toLocaleString()],
+      ['', ''],
+      ['Behavior', 'Total Incidents'],
+      ...Object.entries(behaviorTotals)
+        .sort((a, b) => b[1] - a[1])
+        .map(([behavior, count]) => [behavior, count])
+    ];
+    const summaryWs = window.XLSX.utils.aoa_to_sheet(summaryRows);
+    summaryWs['!cols'] = [{ wch: 28 }, { wch: 26 }];
+    window.XLSX.utils.book_append_sheet(wb, summaryWs, 'Summary');
+
+    const filename = `${baseFilename}.xlsx`;
+    window.XLSX.writeFile(wb, filename);
+    showToast(`Exported ${filename}.`, 'success');
+    return;
+  }
+
+  // Fallback export: RFC-4180 CSV if SheetJS is unavailable
+  const escapeCsv = (val) => {
+    const str = String(val ?? '');
+    return /[",\r\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+  };
+  const csvContent = rawSheetRows.map(row => row.map(escapeCsv).join(',')).join('\r\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  const filename = `${baseFilename}.csv`;
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+  showToast(`Exported ${filename}.`, 'success');
+}
+
 function exportRawDataToPdf() {
   const rows = sortReviewLogs(getFilteredReviewLogs());
   const select = document.getElementById('review-student-select');
@@ -1617,6 +1696,7 @@ document.addEventListener('DOMContentLoaded', () => {
     renderReviewAll();
   });
   document.getElementById('raw-search-input').addEventListener('input', renderReviewAll);
+  document.getElementById('export-spreadsheet-btn').addEventListener('click', exportRawDataToSpreadsheet);
   document.getElementById('print-pdf-btn').addEventListener('click', exportRawDataToPdf);
 
   document.querySelectorAll('.quick-range-group button').forEach(btn => {
