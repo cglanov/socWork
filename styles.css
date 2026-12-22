@@ -1297,6 +1297,12 @@ textarea:focus {
 }
 
 /* ==================== REVIEW DATA VIEW ==================== */
+#review-view {
+  max-width: none;
+  width: 100%;
+  padding: 18px 24px 28px;
+}
+
 .review-controls {
   gap: 10px;
 }
@@ -1349,15 +1355,17 @@ textarea:focus {
 
 .review-split {
   display: grid;
-  grid-template-columns: minmax(420px, 1.05fr) minmax(420px, 1fr);
+  grid-template-columns: clamp(380px, 33vw, 620px) minmax(0, 1fr);
   gap: 18px;
-  align-items: start;
+  align-items: stretch;
 }
 
 .review-left-panel {
   display: flex;
   flex-direction: column;
-  max-height: 82vh;
+  min-width: 0;
+  height: calc(100vh - 155px);
+  min-height: 640px;
 }
 
 .panel-header-row {
@@ -1450,24 +1458,34 @@ textarea:focus {
 }
 
 .review-right-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  max-height: 82vh;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(295px, 1fr));
+  gap: 14px;
+  padding: 16px;
+  min-width: 0;
+  height: calc(100vh - 155px);
+  min-height: 640px;
   overflow-y: auto;
 }
 
 .chart-card {
   border: 1px solid var(--border);
   border-radius: 12px;
-  padding: 16px 18px;
+  padding: 14px 16px;
   background: var(--surface-alt);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .chart-card h3 {
-  font-size: 0.96rem;
-  margin-bottom: 10px;
+  font-size: 0.94rem;
+  margin-bottom: 8px;
   color: var(--text);
+  flex-shrink: 0;
 }
 
 .chart-card-header {
@@ -1476,24 +1494,28 @@ textarea:focus {
   align-items: baseline;
   flex-wrap: wrap;
   gap: 8px;
+  flex-shrink: 0;
 }
 
 .toggle-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
-  margin: 6px 0 14px;
+  gap: 6px;
+  margin: 2px 0 10px;
+  max-height: 62px;
+  overflow-y: auto;
+  flex-shrink: 0;
 }
 
 .toggle-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 11px;
+  padding: 3px 10px;
   border-radius: 999px;
   border: 1px solid var(--border-strong);
   background: var(--surface);
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 500;
   cursor: pointer;
   user-select: none;
@@ -1518,13 +1540,15 @@ textarea:focus {
 }
 
 .chart-box {
-  height: 230px;
+  flex: 1 1 0;
+  min-height: 190px;
   width: 100%;
+  min-width: 0;
   position: relative;
 }
 
 .chart-box-tall {
-  height: 268px;
+  min-height: 190px;
 }
 
 /* ==================== MODALS ==================== */
@@ -1697,6 +1721,28 @@ textarea:focus {
 }
 
 /* ==================== RESPONSIVE ==================== */
+@media (max-width: 1180px) {
+  .review-split {
+    grid-template-columns: 1fr;
+  }
+  .review-left-panel {
+    height: auto;
+    min-height: 0;
+    max-height: 55vh;
+  }
+  .review-right-panel {
+    height: auto;
+    min-height: 0;
+    overflow-y: visible;
+    grid-template-rows: auto;
+  }
+  .chart-box,
+  .chart-box-tall {
+    flex: none;
+    height: 260px;
+  }
+}
+
 @media (max-width: 1024px) {
   .student-workspace {
     grid-template-columns: 1fr;
@@ -1705,12 +1751,11 @@ textarea:focus {
   .grid-scroll-container {
     max-height: none;
   }
-  .review-split {
-    grid-template-columns: 1fr;
-  }
-  .review-left-panel,
+}
+
+@media (max-width: 768px) {
   .review-right-panel {
-    max-height: none;
+    grid-template-columns: 1fr;
   }
 }
 
@@ -1718,7 +1763,8 @@ textarea:focus {
   .app-header {
     padding: 10px 16px;
   }
-  .view {
+  .view,
+  #review-view {
     padding: 16px;
   }
   .login-card {
@@ -1750,6 +1796,8 @@ textarea:focus {
   .review-left-panel {
     border: none;
     box-shadow: none;
+    height: auto;
+    min-height: 0;
     max-height: none;
   }
 }
