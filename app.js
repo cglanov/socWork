@@ -58,6 +58,7 @@ const state = {
   selectedStudentId: null,
   selectedDate: getTodayDateStr(),
   dayCounts: {},          // { [timeSlot]: { [behaviorName]: number } }
+  originalDayCounts: {},  // Baseline snapshot of last loaded/submitted counts
   hasUnsavedTracking: false,
   dirtyLibraryNames: new Set(),
 
@@ -415,6 +416,7 @@ async function enterStartMenu() {
 function signOut() {
   guardNavigation(() => {
     state.currentUser = null;
+    state.originalDayCounts = {};
     state.hasUnsavedTracking = false;
     state.dirtyLibraryNames.clear();
     sessionStorage.removeItem('bt_username');
@@ -757,6 +759,8 @@ function getBehaviorDefinition(name) {
 async function openStudentTracking(studentId, dateStr = null) {
   state.selectedStudentId = studentId;
   state.selectedDate = dateStr || getTodayDateStr();
+  state.dayCounts = {};
+  state.originalDayCounts = {};
   state.hasUnsavedTracking = false;
   updateUnsavedUI();
   showView('student');
@@ -842,6 +846,7 @@ async function loadStudentDayData() {
   }
 
   state.dayCounts = freshCounts;
+  state.originalDayCounts = cloneDayCounts(freshCounts);
   state.hasUnsavedTracking = false;
   updateUnsavedUI();
   renderIntervalGrid();
@@ -934,6 +939,36 @@ function renderIntervalGrid() {
   refreshGridTotals();
 }
 
+function cloneDayCounts(counts) {
+  const copy = {};
+  Object.entries(counts || {}).forEach(([slot, behaviorMap]) => {
+    copy[slot] = {};
+    Object.entries(behaviorMap || {}).forEach(([behavior, val]) => {
+      copy[slot][behavior] = Number(val) || 0;
+    });
+  });
+  return copy;
+}
+
+function checkTrackingHasUnsavedChanges() {
+  const cur = state.dayCounts || {};
+  const orig = state.originalDayCounts || {};
+  const allSlots = new Set([...Object.keys(cur), ...Object.keys(orig)]);
+
+  for (const slot of allSlots) {
+    const curMap = cur[slot] || {};
+    const origMap = orig[slot] || {};
+    const allBehaviors = new Set([...Object.keys(curMap), ...Object.keys(origMap)]);
+
+    for (const behavior of allBehaviors) {
+      if ((Number(curMap[behavior]) || 0) !== (Number(origMap[behavior]) || 0)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 function adjustIntervalCount(slot, behavior, delta, areaEl) {
   if (!state.dayCounts[slot]) state.dayCounts[slot] = {};
   const current = Number(state.dayCounts[slot][behavior]) || 0;
@@ -941,7 +976,7 @@ function adjustIntervalCount(slot, behavior, delta, areaEl) {
   if (next === current) return;
 
   state.dayCounts[slot][behavior] = next;
-  state.hasUnsavedTracking = true;
+  state.hasUnsavedTracking = checkTrackingHasUnsavedChanges();
   updateUnsavedUI();
 
   const valSpan = areaEl.querySelector('.counter-value');
@@ -992,16 +1027,19 @@ async function submitDayData() {
   btn.disabled = true;
   btn.textContent = 'Submitting...';
 
+  const submittedCounts = cloneDayCounts(state.dayCounts);
+
   try {
     await apiPost({
       action: 'saveDayData',
       studentId: student.id,
       studentName: student.fullName,
       date: state.selectedDate,
-      counts: state.dayCounts,
+      counts: submittedCounts,
       username: state.currentUser
     });
-    state.hasUnsavedTracking = false;
+    state.originalDayCounts = submittedCounts;
+    state.hasUnsavedTracking = checkTrackingHasUnsavedChanges();
     updateUnsavedUI();
     showToast(`Saved ${student.fullName}'s data for ${state.selectedDate}.`, 'success');
     return true;
