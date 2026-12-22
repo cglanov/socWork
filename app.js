@@ -1258,6 +1258,15 @@ function destroyChart(id) {
   }
 }
 
+function resizeReviewCharts() {
+  if (state.currentView !== 'review') return;
+  Object.values(state.charts).forEach(chart => {
+    if (chart && typeof chart.resize === 'function') {
+      chart.resize();
+    }
+  });
+}
+
 function renderReviewCharts(filteredLogs) {
   renderTrendLineChart(filteredLogs);
   renderPieChart(filteredLogs);
@@ -1314,13 +1323,31 @@ function renderTrendLineChart(logs) {
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      resizeDelay: 50,
+      layout: { padding: { top: 4, right: 6, bottom: 0, left: 0 } },
       interaction: { mode: 'index', intersect: false },
       scales: {
-        x: { grid: { display: false } },
-        y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#ece6dc' } }
+        x: {
+          grid: { display: false },
+          ticks: {
+            autoSkip: true,
+            autoSkipPadding: 10,
+            maxRotation: 35,
+            font: { size: 10 }
+          }
+        },
+        y: {
+          beginAtZero: true,
+          ticks: { precision: 0, font: { size: 10 } },
+          grid: { color: '#ece6dc' }
+        }
       },
       plugins: {
-        legend: { display: true, position: 'bottom', labels: { usePointStyle: true, boxWidth: 8, padding: 14 } }
+        legend: {
+          display: true,
+          position: 'bottom',
+          labels: { usePointStyle: true, boxWidth: 8, padding: 10, font: { size: 11 } }
+        }
       }
     }
   });
@@ -1353,9 +1380,14 @@ function renderPieChart(logs) {
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      resizeDelay: 50,
       cutout: '58%',
+      layout: { padding: { top: 4, right: 4, bottom: 2, left: 4 } },
       plugins: {
-        legend: { position: 'right', labels: { usePointStyle: true, boxWidth: 9, padding: 12 } }
+        legend: {
+          position: 'bottom',
+          labels: { usePointStyle: true, boxWidth: 8, padding: 10, font: { size: 11 } }
+        }
       }
     }
   });
@@ -1385,9 +1417,23 @@ function renderTimeChart(logs) {
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      resizeDelay: 50,
       scales: {
-        y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#ece6dc' } },
-        x: { grid: { display: false }, ticks: { maxRotation: 60, minRotation: 45, font: { size: 10 } } }
+        y: {
+          beginAtZero: true,
+          ticks: { precision: 0, font: { size: 10 } },
+          grid: { color: '#ece6dc' }
+        },
+        x: {
+          grid: { display: false },
+          ticks: {
+            autoSkip: true,
+            autoSkipPadding: 6,
+            maxRotation: 50,
+            minRotation: 35,
+            font: { size: 10 }
+          }
+        }
       },
       plugins: { legend: { display: false } }
     }
@@ -1421,9 +1467,17 @@ function renderDayChart(logs) {
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      resizeDelay: 50,
       scales: {
-        x: { grid: { display: false } },
-        y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#ece6dc' } }
+        x: {
+          grid: { display: false },
+          ticks: { font: { size: 11 } }
+        },
+        y: {
+          beginAtZero: true,
+          ticks: { precision: 0, font: { size: 10 } },
+          grid: { color: '#ece6dc' }
+        }
       },
       plugins: { legend: { display: false } }
     }
@@ -1580,6 +1634,13 @@ document.addEventListener('DOMContentLoaded', () => {
       setActiveQuickRange(range);
       renderReviewAll();
     });
+  });
+
+  // Keep 2x2 review charts crisp when resizing the window
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(resizeReviewCharts, 100);
   });
 
   // Sortable raw data headers
