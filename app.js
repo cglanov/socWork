@@ -30,10 +30,19 @@ function buildTimeSlots() {
 const TIME_SLOTS = buildTimeSlots();
 const TIME_SLOT_INDEX = Object.fromEntries(TIME_SLOTS.map((s, i) => [s, i]));
 const DAY_ORDER = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
+
+// Warm, harmonious chart palette
 const CHART_COLORS = [
-  '#2563eb', '#dc2626', '#16a34a', '#9333ea', '#ea580c',
-  '#0891b2', '#db2777', '#ca8a04', '#4f46e5', '#059669'
+  '#3d6b5d', '#c26d4a', '#d1973c', '#7b6888', '#528296',
+  '#9c6b53', '#6b8e5b', '#c06c78', '#5b6c8f', '#b6895b'
 ];
+
+// Apply subtle warm Chart.js global defaults
+if (typeof Chart !== 'undefined') {
+  Chart.defaults.font.family = "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif";
+  Chart.defaults.color = '#6e655d';
+  Chart.defaults.borderColor = '#ece6dc';
+}
 
 // ==================== APPLICATION STATE ====================
 const state = {
@@ -112,6 +121,13 @@ function getDateRangeArray(startStr, endStr) {
     guard++;
   }
   return dates;
+}
+
+function getInitials(fullName) {
+  const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'ST';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
 // ==================== API & LOCAL FALLBACK LAYER ====================
@@ -230,7 +246,6 @@ function localApiPost(payload) {
       return { students: db.students };
     }
     case 'saveDayData': {
-      // Remove existing logs for this student + date, then insert non-zero counts
       db.logs = db.logs.filter(l => !(l.studentId === payload.studentId && l.date === payload.date));
       const nowIso = new Date().toISOString();
       Object.entries(payload.counts || {}).forEach(([timeSlot, behaviorMap]) => {
@@ -451,13 +466,12 @@ function renderBehaviorLibrary() {
             type="button"
             class="btn ${isDirty ? 'primary' : ''} save-def-btn"
             data-behavior="${escapeHtml(b.name)}"
-          >Save Definition</button>
+          >Save</button>
         </div>
       </li>
     `;
   }).join('');
 
-  // Bind change & save events
   listEl.querySelectorAll('.library-def-input').forEach(textarea => {
     textarea.addEventListener('input', () => {
       const name = textarea.dataset.behavior;
@@ -574,11 +588,14 @@ function renderStudentRoster() {
   grid.innerHTML = sorted.map(s => `
     <div class="student-card">
       <button type="button" class="student-select-btn" data-student-id="${escapeHtml(s.id)}">
-        <span class="student-card-name">${escapeHtml(s.fullName)}</span>
-        <span class="student-card-meta">${s.behaviors.length} target behavior${s.behaviors.length === 1 ? '' : 's'}</span>
+        <span class="student-avatar" aria-hidden="true">${escapeHtml(getInitials(s.fullName))}</span>
+        <span class="student-card-info">
+          <span class="student-card-name">${escapeHtml(s.fullName)}</span>
+          <span class="student-card-meta">${s.behaviors.length} target behavior${s.behaviors.length === 1 ? '' : 's'}</span>
+        </span>
       </button>
       <div class="student-card-footer">
-        <button type="button" class="btn btn-sm edit-student-btn" data-student-id="${escapeHtml(s.id)}">Edit</button>
+        <button type="button" class="btn btn-sm btn-ghost edit-student-btn" data-student-id="${escapeHtml(s.id)}">Edit</button>
         <button type="button" class="btn btn-sm primary open-student-btn" data-student-id="${escapeHtml(s.id)}">Track →</button>
       </div>
     </div>
@@ -752,12 +769,14 @@ function renderStudentTrackingHeaderAndBehaviors() {
   if (!student) return;
 
   document.getElementById('student-tracking-title').textContent = student.fullName;
+  const avatarEl = document.getElementById('student-sidebar-avatar');
+  if (avatarEl) avatarEl.textContent = getInitials(student.fullName);
   document.getElementById('tracking-date-input').value = state.selectedDate;
   document.getElementById('formatted-date-label').textContent = formatReadableDate(state.selectedDate);
 
   const bar = document.getElementById('student-behaviors-bar');
   if (student.behaviors.length === 0) {
-    bar.innerHTML = `<span class="muted-text">No target behaviors assigned yet. Click "Edit Target Behaviors" to assign some.</span>`;
+    bar.innerHTML = `<span class="muted-text small">No target behaviors assigned yet. Click "Edit Target Behaviors" to assign some.</span>`;
     return;
   }
 
@@ -783,7 +802,7 @@ function renderStudentTrackingHeaderAndBehaviors() {
       const box = document.getElementById(btn.dataset.defTarget);
       const isHidden = box.classList.toggle('hidden');
       btn.setAttribute('aria-expanded', String(!isHidden));
-      btn.textContent = isHidden ? 'Definition' : 'Hide Definition';
+      btn.textContent = isHidden ? 'Definition' : 'Hide';
     });
   });
 }
@@ -795,7 +814,6 @@ async function loadStudentDayData() {
   const overlay = document.getElementById('tracking-loading');
   overlay.classList.remove('hidden');
 
-  // Initialize empty counts map
   const freshCounts = {};
   TIME_SLOTS.forEach(slot => {
     freshCounts[slot] = {};
@@ -845,7 +863,6 @@ function renderIntervalGrid() {
 
   const behaviors = student.behaviors;
 
-  // Header row
   thead.innerHTML = `
     <tr>
       <th class="time-col-header">Time</th>
@@ -858,7 +875,6 @@ function renderIntervalGrid() {
     </tr>
   `;
 
-  // 28 rows (8:40-8:55 through 3:25-3:40)
   tbody.innerHTML = TIME_SLOTS.map(slot => `
     <tr>
       <td class="time-cell">${slot}</td>
@@ -888,7 +904,6 @@ function renderIntervalGrid() {
     </tr>
   `).join('');
 
-  // Footer totals row
   tfoot.innerHTML = `
     <tr>
       <td>Daily Total</td>
@@ -896,7 +911,6 @@ function renderIntervalGrid() {
     </tr>
   `;
 
-  // Event delegation for fast clicks
   tbody.onclick = (e) => {
     const minusBtn = e.target.closest('.decrement-btn');
     const area = e.target.closest('.counter-area');
@@ -963,7 +977,7 @@ function updateUnsavedUI() {
   const submitBtn = document.getElementById('submit-day-data-btn');
   if (state.hasUnsavedTracking) {
     pill.classList.remove('hidden');
-    submitBtn.textContent = 'Submit *';
+    submitBtn.textContent = 'Submit Changes *';
   } else {
     pill.classList.add('hidden');
     submitBtn.textContent = 'Submit';
@@ -1012,13 +1026,18 @@ function changeTrackingDate(newDateStr) {
     loadStudentDayData();
   });
 
-  // If modal opened, keep input displaying current date until confirmed
   if (state.hasUnsavedTracking) {
     dateInput.value = state.selectedDate;
   }
 }
 
 // ==================== REVIEW DATA VIEW ====================
+function setActiveQuickRange(rangeValue) {
+  document.querySelectorAll('.quick-range-group button').forEach(btn => {
+    btn.classList.toggle('is-active', btn.dataset.range === rangeValue);
+  });
+}
+
 async function openReviewData(studentId = 'ALL', fromView = 'start') {
   state.previousViewBeforeReview = fromView;
   showView('review');
@@ -1026,11 +1045,11 @@ async function openReviewData(studentId = 'ALL', fromView = 'start') {
   await fetchInitialData();
   populateReviewStudentSelect(studentId);
 
-  // Default date range: last 30 days through today
   const today = getTodayDateStr();
   document.getElementById('review-end-date').value = today;
   document.getElementById('review-start-date').value = addDays(today, -29);
   document.getElementById('raw-search-input').value = '';
+  setActiveQuickRange('30');
 
   await loadReviewLogs();
 }
@@ -1064,7 +1083,6 @@ async function loadReviewLogs() {
     showToast('Unable to load raw data logs.', 'error');
   }
 
-  // Initialize line chart behavior toggles (all enabled by default)
   const uniqueBehaviors = getReviewBehaviorList();
   const nextToggles = {};
   uniqueBehaviors.forEach(b => {
@@ -1124,7 +1142,6 @@ function renderReviewAll() {
   const filtered = getFilteredReviewLogs();
   const sorted = sortReviewLogs(filtered);
 
-  // Update subtitle
   const select = document.getElementById('review-student-select');
   const studentLabel = select.options[select.selectedIndex]?.text || 'All Students';
   document.getElementById('review-subtitle').textContent = `Showing data for ${studentLabel}`;
@@ -1140,7 +1157,6 @@ function renderRawDataTable(rows) {
   document.getElementById('raw-data-summary').textContent =
     `${rows.length} record${rows.length === 1 ? '' : 's'} · ${totalIncidents} total incident${totalIncidents === 1 ? '' : 's'}`;
 
-  // Update sort icons
   document.querySelectorAll('#raw-data-table th.sortable').forEach(th => {
     const icon = th.querySelector('.sort-icon');
     if (th.dataset.sort === state.reviewSort.col) {
@@ -1162,7 +1178,7 @@ function renderRawDataTable(rows) {
       <td>${escapeHtml(r.timeSlot)}</td>
       <td>${escapeHtml(r.studentName)}</td>
       <td>${escapeHtml(r.behavior)}</td>
-      <td class="num-col"><strong>${r.count}</strong></td>
+      <td class="num-col"><span class="count-pill">${r.count}</span></td>
       <td>${escapeHtml(r.updatedBy || '—')}</td>
     </tr>
   `).join('');
@@ -1217,7 +1233,6 @@ function renderTrendLineChart(logs) {
   let startDate = document.getElementById('review-start-date').value;
   let endDate = document.getElementById('review-end-date').value;
 
-  // If either bound is empty, derive from logs or default to last 14 days
   if (!startDate || !endDate) {
     const logDates = logs.map(l => l.date).filter(Boolean).sort();
     if (logDates.length > 0) {
@@ -1232,7 +1247,6 @@ function renderTrendLineChart(logs) {
   const dates = getDateRangeArray(startDate, endDate);
   const allBehaviors = Object.keys(state.toggledBehaviors);
 
-  // Aggregate counts by behavior -> date
   const map = {};
   allBehaviors.forEach(b => { map[b] = {}; });
   logs.forEach(l => {
@@ -1246,9 +1260,11 @@ function renderTrendLineChart(logs) {
       data: dates.map(d => (map[b] && map[b][d]) || 0),
       borderColor: CHART_COLORS[idx % CHART_COLORS.length],
       backgroundColor: CHART_COLORS[idx % CHART_COLORS.length],
-      tension: 0.25,
+      borderWidth: 2.2,
+      tension: 0.3,
       fill: false,
       pointRadius: dates.length > 45 ? 1.5 : 3.5,
+      pointHoverRadius: 5,
       hidden: !state.toggledBehaviors[b]
     }))
     .filter(ds => !ds.hidden);
@@ -1262,10 +1278,11 @@ function renderTrendLineChart(logs) {
       maintainAspectRatio: false,
       interaction: { mode: 'index', intersect: false },
       scales: {
-        y: { beginAtZero: true, ticks: { precision: 0 } }
+        x: { grid: { display: false } },
+        y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#ece6dc' } }
       },
       plugins: {
-        legend: { display: true, position: 'bottom' }
+        legend: { display: true, position: 'bottom', labels: { usePointStyle: true, boxWidth: 8, padding: 14 } }
       }
     }
   });
@@ -1283,20 +1300,25 @@ function renderPieChart(logs) {
 
   const ctx = document.getElementById('pieChart').getContext('2d');
   state.charts['pieChart'] = new Chart(ctx, {
-    type: 'pie',
+    type: 'doughnut',
     data: {
       labels: labels.length ? labels : ['No Data'],
       datasets: [{
         data: data.length ? data : [1],
         backgroundColor: labels.length
           ? labels.map((_, i) => CHART_COLORS[i % CHART_COLORS.length])
-          : ['#cbd5e1']
+          : ['#e2dbd1'],
+        borderColor: '#faf8f4',
+        borderWidth: 2
       }]
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      plugins: { legend: { position: 'right' } }
+      cutout: '58%',
+      plugins: {
+        legend: { position: 'right', labels: { usePointStyle: true, boxWidth: 9, padding: 12 } }
+      }
     }
   });
 }
@@ -1317,17 +1339,19 @@ function renderTimeChart(logs) {
       datasets: [{
         label: 'Incidents',
         data: bins,
-        backgroundColor: '#3b82f6',
-        borderRadius: 3
+        backgroundColor: '#3d6b5d',
+        hoverBackgroundColor: '#2f564a',
+        borderRadius: 5
       }]
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
       scales: {
-        y: { beginAtZero: true, ticks: { precision: 0 } },
-        x: { ticks: { maxRotation: 60, minRotation: 45, font: { size: 10 } } }
-      }
+        y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#ece6dc' } },
+        x: { grid: { display: false }, ticks: { maxRotation: 60, minRotation: 45, font: { size: 10 } } }
+      },
+      plugins: { legend: { display: false } }
     }
   });
 }
@@ -1350,16 +1374,20 @@ function renderDayChart(logs) {
       datasets: [{
         label: 'Incidents by Day',
         data: dayBins,
-        backgroundColor: '#8b5cf6',
-        borderRadius: 4
+        backgroundColor: '#c26d4a',
+        hoverBackgroundColor: '#a85838',
+        borderRadius: 6,
+        maxBarThickness: 48
       }]
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
       scales: {
-        y: { beginAtZero: true, ticks: { precision: 0 } }
-      }
+        x: { grid: { display: false } },
+        y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#ece6dc' } }
+      },
+      plugins: { legend: { display: false } }
     }
   });
 }
@@ -1381,9 +1409,10 @@ function exportRawDataToPdf() {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'letter' });
 
   doc.setFontSize(16);
+  doc.setTextColor(42, 37, 34);
   doc.text(`Behavior Tracker — Raw Data Report`, 40, 42);
   doc.setFontSize(10);
-  doc.setTextColor(80);
+  doc.setTextColor(110, 101, 93);
   doc.text(`Student: ${studentLabel}   |   Date Range: ${startDate} to ${endDate}`, 40, 60);
   doc.text(`Total Records: ${rows.length}   |   Total Incidents: ${totalIncidents}   |   Generated: ${new Date().toLocaleString()}`, 40, 75);
 
@@ -1391,9 +1420,9 @@ function exportRawDataToPdf() {
     startY: 90,
     head: [['Date', 'Day', 'Time Slot', 'Student', 'Behavior', 'Count', 'Logged By']],
     body: rows.map(r => [r.date, r.day, r.timeSlot, r.studentName, r.behavior, String(r.count), r.updatedBy || '—']),
-    styles: { fontSize: 9, cellPadding: 5 },
-    headStyles: { fillColor: [30, 41, 59], textColor: 255 },
-    alternateRowStyles: { fillColor: [248, 250, 252] },
+    styles: { fontSize: 9, cellPadding: 5, textColor: [42, 37, 34] },
+    headStyles: { fillColor: [61, 107, 93], textColor: 255 },
+    alternateRowStyles: { fillColor: [250, 248, 244] },
     columnStyles: { 5: { halign: 'right', fontStyle: 'bold' } }
   });
 
@@ -1487,8 +1516,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
   document.getElementById('review-student-select').addEventListener('change', loadReviewLogs);
-  document.getElementById('review-start-date').addEventListener('change', renderReviewAll);
-  document.getElementById('review-end-date').addEventListener('change', renderReviewAll);
+  document.getElementById('review-start-date').addEventListener('change', () => {
+    setActiveQuickRange(null);
+    renderReviewAll();
+  });
+  document.getElementById('review-end-date').addEventListener('change', () => {
+    setActiveQuickRange(null);
+    renderReviewAll();
+  });
   document.getElementById('raw-search-input').addEventListener('input', renderReviewAll);
   document.getElementById('print-pdf-btn').addEventListener('click', exportRawDataToPdf);
 
@@ -1504,6 +1539,7 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('review-end-date').value = today;
         document.getElementById('review-start-date').value = addDays(today, -(days - 1));
       }
+      setActiveQuickRange(range);
       renderReviewAll();
     });
   });
@@ -1525,6 +1561,22 @@ document.addEventListener('DOMContentLoaded', () => {
   // Generic modal close buttons
   document.querySelectorAll('[data-close-modal]').forEach(btn => {
     btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+  });
+
+  // Click backdrop or press Escape to close standard modals
+  ['add-behavior-modal', 'student-modal'].forEach(id => {
+    const modal = document.getElementById(id);
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeModal(id);
+    });
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    ['add-behavior-modal', 'student-modal'].forEach(id => {
+      const modal = document.getElementById(id);
+      if (!modal.classList.contains('hidden')) closeModal(id);
+    });
   });
 
   // Unsaved Changes Modal actions
