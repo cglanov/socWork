@@ -1440,12 +1440,7 @@ function renderIntervalGrid() {
       `;
     }).join('');
 
-    tfoot.innerHTML = `
-      <tr>
-        <td>Slot Total</td>
-        ${visibleSlots.map(slot => `<td data-slot-total="${slot}">0</td>`).join('')}
-      </tr>
-    `;
+    tfoot.innerHTML = '';
   } else {
     thead.innerHTML = `
       <tr>
@@ -1597,14 +1592,6 @@ function refreshGridTotals() {
   });
 
   if (isMobileTrackingLayout()) {
-    getVisibleMobileSlots().forEach(slot => {
-      let slotSum = 0;
-      student.behaviors.forEach(b => {
-        slotSum += Number((state.dayCounts[slot] && state.dayCounts[slot][b]) || 0);
-      });
-      const slotCell = document.querySelector(`[data-slot-total="${CSS.escape(slot)}"]`);
-      if (slotCell) slotCell.textContent = slotSum;
-    });
     syncMobileTimeNavOptions();
   }
 
