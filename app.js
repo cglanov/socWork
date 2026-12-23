@@ -29,6 +29,102 @@ function buildTimeSlots() {
 
 const TIME_SLOTS = buildTimeSlots();
 const TIME_SLOT_INDEX = Object.fromEntries(TIME_SLOTS.map((s, i) => [s, i]));
+
+const MOBILE_TRACKING_MQ = window.matchMedia('(max-width: 768px)');
+const MOBILE_VISIBLE_SLOTS = 3;
+
+function buildMobileTimeWindows() {
+  const maxStart = Math.max(0, TIME_SLOTS.length - MOBILE_VISIBLE_SLOTS);
+  const starts = [];
+  for (let i = 0; i < maxStart; i += MOBILE_VISIBLE_SLOTS) {
+    starts.push(i);
+  }
+  if (starts.length === 0 || starts[starts.length - 1] !== maxStart) {
+    starts.push(maxStart);
+  }
+  return starts;
+}
+
+const MOBILE_TIME_WINDOWS = buildMobileTimeWindows();
+
+function isMobileTrackingLayout() {
+  return MOBILE_TRACKING_MQ.matches;
+}
+
+function getCurrentSchoolSlotIndex() {
+  const now = new Date();
+  const mins = now.getHours() * 60 + now.getMinutes();
+  const startMin = 8 * 60 + 40; // 8:40 AM
+  const endMin = 15 * 60 + 40;  // 3:40 PM
+  if (mins < startMin || mins >= endMin) return -1;
+  return Math.floor((mins - startMin) / 15);
+}
+
+function getWindowIndexForSlot(slotIdx) {
+  if (slotIdx < 0) return 0;
+  for (let i = MOBILE_TIME_WINDOWS.length - 1; i >= 0; i--) {
+    const start = MOBILE_TIME_WINDOWS[i];
+    if (slotIdx >= start && slotIdx < start + MOBILE_VISIBLE_SLOTS) {
+      return i;
+    }
+  }
+  return 0;
+}
+
+function getVisibleMobileSlots() {
+  const start = MOBILE_TIME_WINDOWS[state.mobileTimeWindowIdx] ?? 0;
+  return TIME_SLOTS.slice(start, start + MOBILE_VISIBLE_SLOTS);
+}
+
+function formatWindowLabel(startIdx) {
+  const first = TIME_SLOTS[startIdx] || '';
+  const last = TIME_SLOTS[Math.min(TIME_SLOTS.length - 1, startIdx + MOBILE_VISIBLE_SLOTS - 1)] || first;
+  const startStr = first.split('-')[0] || '';
+  const endStr = last.split('-')[1] || '';
+  return `${startStr} – ${endStr}`;
+}
+
+function getWindowIncidentTotal(startIdx) {
+  const student = getSelectedStudent();
+  if (!student) return 0;
+  const slots = TIME_SLOTS.slice(startIdx, startIdx + MOBILE_VISIBLE_SLOTS);
+  let total = 0;
+  slots.forEach(slot => {
+    student.behaviors.forEach(b => {
+      total += Number((state.dayCounts[slot] && state.dayCounts[slot][b]) || 0);
+    });
+  });
+  return total;
+}
+
+function setInitialMobileWindowForDate(dateStr) {
+  if (dateStr === getTodayDateStr()) {
+    const nowSlot = getCurrentSchoolSlotIndex();
+    state.mobileTimeWindowIdx = nowSlot >= 0 ? getWindowIndexForSlot(nowSlot) : 0;
+  } else {
+    state.mobileTimeWindowIdx = 0;
+  }
+}
+
+function stepMobileTimeWindow(delta) {
+  const next = Math.max(0, Math.min(MOBILE_TIME_WINDOWS.length - 1, state.mobileTimeWindowIdx + delta));
+  if (next === state.mobileTimeWindowIdx) return;
+  state.mobileTimeWindowIdx = next;
+  renderIntervalGrid();
+}
+
+function jumpToCurrentMobileTimeWindow() {
+  const nowSlot = getCurrentSchoolSlotIndex();
+  if (nowSlot >= 0) {
+    state.mobileTimeWindowIdx = getWindowIndexForSlot(nowSlot);
+  } else {
+    const now = new Date();
+    const mins = now.getHours() * 60 + now.getMinutes();
+    state.mobileTimeWindowIdx = mins >= 15 * 60 + 40 ? MOBILE_TIME_WINDOWS.length - 1 : 0;
+    showToast('Outside school hours (8:40 – 3:40).', 'info');
+  }
+  renderIntervalGrid();
+}
 const DAY_ORDER = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
 
 // Warm, harmonious chart palette
@@ -62,6 +158,8 @@ const state = {
   dayCounts: {},          // { [timeSlot]: { [behaviorName]: number } }
   originalDayCounts: {},  // Baseline snapshot of last loaded/submitted counts
   hasUnsavedTracking: false,
+  mobileTimeWindowIdx: 0,
+  expandedMobileDefs: new Set(),
   dirtyLibraryNames: new Set(),
 
   // Pending navigation callback when unsaved changes modal is open
@@ -1127,6 +1225,8 @@ async function openStudentTracking(studentId, dateStr = null) {
   state.dayCounts = {};
   state.originalDayCounts = {};
   state.hasUnsavedTracking = false;
+  state.expandedMobileDefs = new Set();
+  setInitialMobileWindowForDate(state.selectedDate);
   updateUnsavedUI();
   showView('student');
   renderStudentTrackingHeaderAndBehaviors();
@@ -1217,11 +1317,44 @@ async function loadStudentDayData() {
   renderIntervalGrid();
 }
 
+function renderMobileTimeNav() {
+  const nav = document.getElementById('mobile-time-nav');
+  if (!nav) return;
+
+  const student = getSelectedStudent();
+  const shouldShow = isMobileTrackingLayout() && student && student.behaviors.length > 0;
+  nav.classList.toggle('hidden', !shouldShow);
+  if (!shouldShow) return;
+
+  syncMobileTimeNavOptions();
+  document.getElementById('mobile-time-prev').disabled = state.mobileTimeWindowIdx <= 0;
+  document.getElementById('mobile-time-next').disabled = state.mobileTimeWindowIdx >= MOBILE_TIME_WINDOWS.length - 1;
+}
+
+function syncMobileTimeNavOptions() {
+  const select = document.getElementById('mobile-time-select');
+  if (!select) return;
+
+  select.innerHTML = MOBILE_TIME_WINDOWS.map((startIdx, winIdx) => {
+    const label = formatWindowLabel(startIdx);
+    const total = getWindowIncidentTotal(startIdx);
+    const suffix = total > 0 ? ` (${total})` : '';
+    return `<option value="${winIdx}">${escapeHtml(label + suffix)}</option>`;
+  }).join('');
+
+  select.value = String(state.mobileTimeWindowIdx);
+}
+
 function renderIntervalGrid() {
   const student = getSelectedStudent();
+  const table = document.getElementById('interval-table');
   const thead = document.getElementById('interval-thead');
   const tbody = document.getElementById('interval-tbody');
   const tfoot = document.getElementById('interval-tfoot');
+  const isMobile = isMobileTrackingLayout();
+
+  table.classList.toggle('interval-table-mobile', isMobile);
+  renderMobileTimeNav();
 
   if (!student || student.behaviors.length === 0) {
     thead.innerHTML = '';
@@ -1233,55 +1366,149 @@ function renderIntervalGrid() {
 
   const behaviors = student.behaviors;
 
-  thead.innerHTML = `
-    <tr>
-      <th class="time-col-header">Time</th>
-      ${behaviors.map(b => `
-        <th>
-          <span>${escapeHtml(b)}</span>
-          <span class="col-total-pill" data-col-head-total="${escapeHtml(b)}">0</span>
-        </th>
-      `).join('')}
-    </tr>
-  `;
+  if (isMobile) {
+    const visibleSlots = getVisibleMobileSlots();
+    const currentSlotIdx = state.selectedDate === getTodayDateStr() ? getCurrentSchoolSlotIndex() : -1;
 
-  tbody.innerHTML = TIME_SLOTS.map(slot => `
-    <tr>
-      <td class="time-cell">${slot}</td>
-      ${behaviors.map(b => {
-        const val = (state.dayCounts[slot] && state.dayCounts[slot][b]) || 0;
-        return `
-          <td class="counter-cell-wrap">
-            <div
-              class="counter-area ${val > 0 ? 'has-count' : ''}"
-              data-slot="${slot}"
-              data-behavior="${escapeHtml(b)}"
-              role="button"
-              tabindex="0"
-              aria-label="${escapeHtml(b)} at ${slot}, count ${val}"
-            >
-              <span class="counter-value">${val}</span>
+    thead.innerHTML = `
+      <tr>
+        <th class="behavior-col-header">Behavior</th>
+        ${visibleSlots.map(slot => {
+          const [startT, endT] = slot.split('-');
+          const isNow = TIME_SLOT_INDEX[slot] === currentSlotIdx;
+          return `
+            <th class="time-slot-header ${isNow ? 'is-current-slot' : ''}">
+              <span class="time-slot-start">${startT}</span>
+              <span class="time-slot-end">– ${endT}</span>
+            </th>
+          `;
+        }).join('')}
+      </tr>
+    `;
+
+    tbody.innerHTML = behaviors.map(b => {
+      const isExpanded = state.expandedMobileDefs.has(b);
+      return `
+        <tr class="mobile-behavior-row">
+          <td class="behavior-row-cell">
+            <div class="behavior-row-name">${escapeHtml(b)}</div>
+            <div class="behavior-row-meta">
+              <span class="row-total-pill" data-col-head-total="${escapeHtml(b)}" title="Full day total">0</span>
               <button
                 type="button"
-                class="decrement-btn"
-                title="Decrease by 1"
-                aria-label="Decrease ${escapeHtml(b)} at ${slot}"
-              >−</button>
+                class="mobile-def-btn ${isExpanded ? 'is-open' : ''}"
+                data-def-behavior="${escapeHtml(b)}"
+                aria-expanded="${isExpanded ? 'true' : 'false'}"
+                title="Toggle behavior definition"
+              >${isExpanded ? 'Hide' : 'Def'}</button>
             </div>
           </td>
-        `;
-      }).join('')}
-    </tr>
-  `).join('');
+          ${visibleSlots.map(slot => {
+            const val = (state.dayCounts[slot] && state.dayCounts[slot][b]) || 0;
+            const isNow = TIME_SLOT_INDEX[slot] === currentSlotIdx;
+            return `
+              <td class="counter-cell-wrap ${isNow ? 'is-current-slot-cell' : ''}">
+                <div
+                  class="counter-area ${val > 0 ? 'has-count' : ''}"
+                  data-slot="${slot}"
+                  data-behavior="${escapeHtml(b)}"
+                  role="button"
+                  tabindex="0"
+                  aria-label="${escapeHtml(b)} at ${slot}, count ${val}"
+                >
+                  <span class="counter-value">${val}</span>
+                  <button
+                    type="button"
+                    class="decrement-btn"
+                    title="Decrease by 1"
+                    aria-label="Decrease ${escapeHtml(b)} at ${slot}"
+                  >−</button>
+                </div>
+              </td>
+            `;
+          }).join('')}
+        </tr>
+        ${isExpanded ? `
+          <tr class="mobile-def-row">
+            <td colspan="4">
+              <div class="mobile-def-content">
+                <strong>${escapeHtml(b)}:</strong> ${escapeHtml(getBehaviorDefinition(b))}
+              </div>
+            </td>
+          </tr>
+        ` : ''}
+      `;
+    }).join('');
 
-  tfoot.innerHTML = `
-    <tr>
-      <td>Daily Total</td>
-      ${behaviors.map(b => `<td data-col-foot-total="${escapeHtml(b)}">0</td>`).join('')}
-    </tr>
-  `;
+    tfoot.innerHTML = `
+      <tr>
+        <td>Slot Total</td>
+        ${visibleSlots.map(slot => `<td data-slot-total="${slot}">0</td>`).join('')}
+      </tr>
+    `;
+  } else {
+    thead.innerHTML = `
+      <tr>
+        <th class="time-col-header">Time</th>
+        ${behaviors.map(b => `
+          <th>
+            <span>${escapeHtml(b)}</span>
+            <span class="col-total-pill" data-col-head-total="${escapeHtml(b)}">0</span>
+          </th>
+        `).join('')}
+      </tr>
+    `;
+
+    tbody.innerHTML = TIME_SLOTS.map(slot => `
+      <tr>
+        <td class="time-cell">${slot}</td>
+        ${behaviors.map(b => {
+          const val = (state.dayCounts[slot] && state.dayCounts[slot][b]) || 0;
+          return `
+            <td class="counter-cell-wrap">
+              <div
+                class="counter-area ${val > 0 ? 'has-count' : ''}"
+                data-slot="${slot}"
+                data-behavior="${escapeHtml(b)}"
+                role="button"
+                tabindex="0"
+                aria-label="${escapeHtml(b)} at ${slot}, count ${val}"
+              >
+                <span class="counter-value">${val}</span>
+                <button
+                  type="button"
+                  class="decrement-btn"
+                  title="Decrease by 1"
+                  aria-label="Decrease ${escapeHtml(b)} at ${slot}"
+                >−</button>
+              </div>
+            </td>
+          `;
+        }).join('')}
+      </tr>
+    `).join('');
+
+    tfoot.innerHTML = `
+      <tr>
+        <td>Daily Total</td>
+        ${behaviors.map(b => `<td data-col-foot-total="${escapeHtml(b)}">0</td>`).join('')}
+      </tr>
+    `;
+  }
 
   tbody.onclick = (e) => {
+    const defBtn = e.target.closest('.mobile-def-btn');
+    if (defBtn) {
+      const behavior = defBtn.dataset.defBehavior;
+      if (state.expandedMobileDefs.has(behavior)) {
+        state.expandedMobileDefs.delete(behavior);
+      } else {
+        state.expandedMobileDefs.add(behavior);
+      }
+      renderIntervalGrid();
+      return;
+    }
+
     const minusBtn = e.target.closest('.decrement-btn');
     const area = e.target.closest('.counter-area');
     if (!area) return;
@@ -1369,6 +1596,18 @@ function refreshGridTotals() {
     if (footCell) footCell.textContent = colSum;
   });
 
+  if (isMobileTrackingLayout()) {
+    getVisibleMobileSlots().forEach(slot => {
+      let slotSum = 0;
+      student.behaviors.forEach(b => {
+        slotSum += Number((state.dayCounts[slot] && state.dayCounts[slot][b]) || 0);
+      });
+      const slotCell = document.querySelector(`[data-slot-total="${CSS.escape(slot)}"]`);
+      if (slotCell) slotCell.textContent = slotSum;
+    });
+    syncMobileTimeNavOptions();
+  }
+
   document.getElementById('day-grand-total').textContent = grandTotal;
 }
 
@@ -1441,6 +1680,7 @@ function changeTrackingDate(newDateStr, directionHint = null) {
 
   guardNavigation(() => {
     state.selectedDate = targetDate;
+    setInitialMobileWindowForDate(targetDate);
     dateInput.value = targetDate;
     document.getElementById('formatted-date-label').textContent = formatReadableDate(targetDate);
     loadStudentDayData();
@@ -2136,6 +2376,48 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('tracking-date-input').addEventListener('change', (e) => {
     changeTrackingDate(e.target.value);
   });
+
+  // Mobile 3-column time navigator controls
+  document.getElementById('mobile-time-prev').addEventListener('click', () => stepMobileTimeWindow(-1));
+  document.getElementById('mobile-time-next').addEventListener('click', () => stepMobileTimeWindow(1));
+  document.getElementById('mobile-time-now').addEventListener('click', jumpToCurrentMobileTimeWindow);
+  document.getElementById('mobile-time-select').addEventListener('change', (e) => {
+    state.mobileTimeWindowIdx = Number(e.target.value) || 0;
+    renderIntervalGrid();
+  });
+
+  // Swipe left/right on mobile tracking grid to shift 3-column time windows
+  const gridScrollEl = document.querySelector('#student-view .grid-scroll-container');
+  if (gridScrollEl) {
+    let touchStartX = 0;
+    let touchStartY = 0;
+    gridScrollEl.addEventListener('touchstart', (e) => {
+      if (!isMobileTrackingLayout() || e.touches.length !== 1) return;
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+    }, { passive: true });
+
+    gridScrollEl.addEventListener('touchend', (e) => {
+      if (!isMobileTrackingLayout() || state.currentView !== 'student' || e.changedTouches.length !== 1) return;
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      const dy = e.changedTouches[0].clientY - touchStartY;
+      if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        stepMobileTimeWindow(dx < 0 ? 1 : -1);
+      }
+    }, { passive: true });
+  }
+
+  // Re-render grid smoothly when crossing mobile/desktop breakpoint
+  const onTrackingLayoutChange = () => {
+    if (state.currentView === 'student') {
+      renderIntervalGrid();
+    }
+  };
+  if (typeof MOBILE_TRACKING_MQ.addEventListener === 'function') {
+    MOBILE_TRACKING_MQ.addEventListener('change', onTrackingLayoutChange);
+  } else if (typeof MOBILE_TRACKING_MQ.addListener === 'function') {
+    MOBILE_TRACKING_MQ.addListener(onTrackingLayoutChange);
+  }
 
   // Review Data view controls
   document.getElementById('review-back-btn').addEventListener('click', () => {

@@ -305,6 +305,15 @@
         <div id="tracking-loading" class="loading-overlay hidden">
           <span class="loading-pill">Loading day data…</span>
         </div>
+
+        <!-- Mobile 3-Column Time Window Navigator (<= 768px) -->
+        <div id="mobile-time-nav" class="mobile-time-nav hidden" aria-label="Time interval navigation">
+          <button type="button" id="mobile-time-prev" class="btn icon-btn-sm" title="Previous 3 intervals" aria-label="Previous 3 intervals">‹</button>
+          <select id="mobile-time-select" class="input-field mobile-time-select" aria-label="Select 45-minute time window"></select>
+          <button type="button" id="mobile-time-now" class="btn btn-sm btn-soft" title="Jump to current time">Now</button>
+          <button type="button" id="mobile-time-next" class="btn icon-btn-sm" title="Next 3 intervals" aria-label="Next 3 intervals">›</button>
+        </div>
+
         <div class="grid-scroll-container">
           <table id="interval-table" class="interval-table">
             <thead id="interval-thead"></thead>

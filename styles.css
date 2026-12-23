@@ -1965,3 +1965,305 @@ textarea:focus {
     font-size: 0.95rem;
   }
 }
+
+/* ==================== MOBILE DATA TRACKING REDESIGN (<= 768px) ==================== */
+.mobile-time-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px;
+  background: var(--surface-alt);
+  border-bottom: 1px solid var(--border);
+}
+
+.mobile-time-select {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 4px 10px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-align: center;
+  border-radius: 8px;
+}
+
+@media (max-width: 768px) {
+  #student-view.student-view-compact {
+    padding: 10px 10px calc(28px + env(safe-area-inset-bottom));
+  }
+
+  /* Compact two-row top date bar */
+  #student-view .date-bar-top {
+    padding: 10px 12px;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  #student-view .date-bar-left {
+    order: 1;
+  }
+
+  #student-view .day-summary {
+    order: 2;
+    margin-left: auto;
+  }
+
+  #student-view .date-controls {
+    order: 3;
+    width: 100%;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  #student-view .date-display-group {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    justify-content: center;
+  }
+
+  #student-view .formatted-date {
+    width: 100%;
+    min-width: 0;
+    font-size: 0.84rem;
+    padding: 6px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: var(--surface-alt);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Tap the formatted date pill to open the native OS date picker */
+  #student-view #tracking-date-input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  /* Compact student header card above the grid */
+  #student-view .student-workspace {
+    gap: 10px;
+  }
+
+  #student-view .student-sidebar {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  #student-view .student-avatar-lg {
+    width: 34px;
+    height: 34px;
+    font-size: 0.8rem;
+    border-radius: 10px;
+  }
+
+  #student-view .student-sidebar-header h2 {
+    font-size: 1.02rem;
+  }
+
+  #student-view .student-sidebar-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  #student-view #submit-day-data-btn {
+    grid-column: 1 / -1;
+    padding: 10px 14px;
+    font-size: 0.9rem;
+  }
+
+  #student-view #student-review-data-btn,
+  #student-view #edit-current-student-btn {
+    padding: 7px 8px;
+    font-size: 0.78rem;
+    white-space: normal;
+    line-height: 1.2;
+  }
+
+  /* Hide duplicate behaviors list on mobile; behaviors & definitions live in the grid */
+  #student-view .sidebar-divider,
+  #student-view .sidebar-behaviors-section {
+    display: none;
+  }
+
+  /* Transposed 3-column mobile interval table */
+  #student-view .grid-scroll-container {
+    overflow-x: hidden;
+    overflow-y: visible;
+    max-height: none;
+  }
+
+  .interval-table.interval-table-mobile {
+    min-width: 0;
+    width: 100%;
+    table-layout: fixed;
+  }
+
+  .interval-table.interval-table-mobile thead th {
+    position: static;
+    padding: 8px 4px;
+  }
+
+  .interval-table.interval-table-mobile thead th.behavior-col-header {
+    width: 34%;
+    text-align: left;
+    padding-left: 10px;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+  }
+
+  .interval-table.interval-table-mobile thead th.time-slot-header {
+    width: 22%;
+    line-height: 1.2;
+  }
+
+  .interval-table.interval-table-mobile .time-slot-start {
+    display: block;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .interval-table.interval-table-mobile .time-slot-end {
+    display: block;
+    font-size: 0.7rem;
+    font-weight: 500;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .interval-table.interval-table-mobile thead th.time-slot-header.is-current-slot {
+    background: var(--primary-soft);
+    border-bottom-color: var(--primary);
+  }
+
+  .interval-table.interval-table-mobile thead th.time-slot-header.is-current-slot .time-slot-start,
+  .interval-table.interval-table-mobile thead th.time-slot-header.is-current-slot .time-slot-end {
+    color: var(--primary-hover);
+  }
+
+  .interval-table.interval-table-mobile td.behavior-row-cell {
+    padding: 8px 6px 8px 10px !important;
+    vertical-align: middle;
+    background: var(--surface);
+    border-right: 1px solid var(--border-strong) !important;
+  }
+
+  .interval-table.interval-table-mobile .behavior-row-name {
+    font-size: 0.82rem;
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--text);
+    word-break: break-word;
+    margin-bottom: 5px;
+  }
+
+  .interval-table.interval-table-mobile .behavior-row-meta {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+
+  .interval-table.interval-table-mobile .row-total-pill {
+    background: var(--primary-soft);
+    color: var(--primary-hover);
+    border: 1px solid var(--primary-border);
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .interval-table.interval-table-mobile .mobile-def-btn {
+    padding: 1px 6px;
+    font-size: 0.68rem;
+    font-weight: 600;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface-alt);
+    color: var(--text-muted);
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .interval-table.interval-table-mobile .mobile-def-btn.is-open {
+    background: var(--primary-soft);
+    border-color: var(--primary-border);
+    color: var(--primary-hover);
+  }
+
+  .interval-table.interval-table-mobile tr.mobile-def-row td {
+    background: var(--surface-alt);
+    padding: 8px 12px !important;
+    border-bottom: 1px solid var(--border);
+    border-right: none;
+  }
+
+  .interval-table.interval-table-mobile .mobile-def-content {
+    font-size: 0.78rem;
+    line-height: 1.45;
+    color: var(--text-muted);
+  }
+
+  .interval-table.interval-table-mobile td.counter-cell-wrap {
+    padding: 4px !important;
+    vertical-align: middle;
+  }
+
+  .interval-table.interval-table-mobile td.is-current-slot-cell {
+    background: rgba(235, 243, 240, 0.45);
+  }
+
+  .interval-table.interval-table-mobile .counter-area {
+    min-width: 0;
+    width: 100%;
+    min-height: 54px;
+    height: 54px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface-alt);
+  }
+
+  .interval-table.interval-table-mobile .counter-area.has-count {
+    background: var(--primary-soft);
+    border-color: var(--primary-border);
+  }
+
+  .interval-table.interval-table-mobile .counter-value {
+    font-size: 1.1rem;
+    font-weight: 700;
+  }
+
+  .interval-table.interval-table-mobile .decrement-btn {
+    top: 3px;
+    right: 3px;
+    transform: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    font-size: 0.92rem;
+  }
+
+  .interval-table.interval-table-mobile .decrement-btn:hover {
+    transform: scale(1.06);
+  }
+
+  .interval-table.interval-table-mobile tfoot td {
+    position: static;
+    padding: 9px 4px;
+    font-size: 0.8rem;
+  }
+
+  .interval-table.interval-table-mobile tfoot td:first-child {
+    padding-left: 10px;
+  }
+}

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'behavior-tracker-v1';
+const CACHE_NAME = 'behavior-tracker-v2';
 
 const APP_SHELL = [
   './',
